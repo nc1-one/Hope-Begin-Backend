@@ -270,3 +270,27 @@ class ClickAnalyticsView(APIView):
                 for row in ExternalClick.objects.values('link_name', 'clicks')
             },
         })
+
+
+class DevotionViewsView(APIView):
+    """
+    How many times one devotional day's page has been viewed, for showing on
+    that page. Only these counts are public: one number, all languages
+    together ("visit_devotions_luke_day_3__en", "…__tl" and so on).
+    """
+
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+
+    def get(self, request, plan, day):
+        if not re.fullmatch(r'[a-z][a-z-]{0,29}', plan) or not 1 <= day <= 366:
+            return Response({"error": "Unknown devotional day."}, status=404)
+        name = f'visit_devotions_{plan}_day_{day}'
+        # The two underscores keep day 1 from counting days 10 to 19.
+        views = (
+            ExternalClick.objects.filter(
+                Q(link_name=name) | Q(link_name__startswith=f'{name}__')
+            ).aggregate(total=Sum('clicks'))['total']
+            or 0
+        )
+        return Response({"views": views})
