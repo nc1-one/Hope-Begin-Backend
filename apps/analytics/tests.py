@@ -149,3 +149,42 @@ class AnalyticsByLanguageTests(APITestCase):
     def test_rejects_an_unknown_language(self):
         response, _ = self.get(lang='xx')
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+
+class DevotionViewsTests(APITestCase):
+    def url(self, plan='luke', day=1):
+        return reverse('devotion-views', kwargs={'plan': plan, 'day': day})
+
+    def setUp(self):
+        cache.clear()
+        for name, clicks in [
+            ('visit_devotions_luke_day_1__en', 7),
+            ('visit_devotions_luke_day_1__tl', 2),
+            ('visit_devotions_luke_day_10__en', 50),
+            ('visit_devotions_luke__en', 30),
+            ('visit_home__en', 99),
+        ]:
+            ExternalClick.objects.create(link_name=name, clicks=clicks)
+
+    def test_counts_one_day_in_every_language(self):
+        response = self.client.get(self.url())
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()['data'], {'views': 9})
+
+    def test_day_ten_is_not_day_one(self):
+        self.assertEqual(self.client.get(self.url(day=10)).json()['data'], {'views': 50})
+
+    def test_a_day_nobody_has_opened_yet(self):
+        self.assertEqual(self.client.get(self.url(day=25)).json()['data'], {'views': 0})
+
+    def test_needs_no_sign_in(self):
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer not-a-real-token')
+        self.assertEqual(self.client.get(self.url()).status_code, status.HTTP_200_OK)
+
+    def test_only_devotional_days(self):
+        for plan, day in [('luke', 0), ('luke', 400), ('Luke', 1), ('x' * 31, 1)]:
+            self.assertEqual(
+                self.client.get(self.url(plan, day)).status_code,
+                status.HTTP_404_NOT_FOUND,
+                (plan, day),
+            )
