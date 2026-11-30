@@ -1,8 +1,9 @@
 """
 The crisis line for each country the site covers, for emails. A copy of
-the first crisis line per country in the site's src/lib/helplines.ts, where
-each number is checked against the ministry's or the service's own page.
-Change both together.
+the first lines per country in the site's src/lib/helplines.ts, where each
+country leads with the national crisis line its government or health
+service names, and each number is checked against the ministry's or the
+service's own page. Change both together.
 
 Anyone elsewhere gets the line of their page language's usual country
 (LANGUAGE_COUNTRY), as on the site.
@@ -10,7 +11,7 @@ Anyone elsewhere gets the line of their page language's usual country
 
 from dataclasses import dataclass
 
-HELPLINES_CHECKED = '2026-10-31'
+HELPLINES_CHECKED = '2026-11-30'
 FIND_A_HELPLINE = 'https://findahelpline.com'
 
 
@@ -54,18 +55,22 @@ COUNTRY_HELP = {
         numbers=(("988", "988"),),
         all_day=True,
     ),
+    # NHS 111's mental health option in England, Scotland and Wales;
+    # Samaritans covers all of the UK, Northern Ireland too.
     "GB": CountryHelp(
         emergency="999",
+        name="NHS 111, choose the mental health option",
+        numbers=(("111", "111"),),
+        all_day=True,
+        second=Line("Samaritans", (("116 123", "116123"),), True),
+    ),
+    # In the HSE's order. Irish 1800 numbers only work dialled in Ireland.
+    "IE": CountryHelp(
+        emergency="112",
         name="Samaritans",
         numbers=(("116 123", "116123"),),
         all_day=True,
-    ),
-    "IE": CountryHelp(
-        emergency="112",
-        name="Pieta 24-Hour Crisis Helpline",
-        numbers=(("1800 247 247", "+3531800247247"),),
-        all_day=True,
-        second=Line("Samaritans", (("116 123", "116123"),), True),
+        second=Line("Pieta 24-Hour Crisis Helpline", (("1800 247 247", "1800247247"),), True),
     ),
     "AU": CountryHelp(
         emergency="000",
@@ -75,7 +80,7 @@ COUNTRY_HELP = {
     ),
     "NZ": CountryHelp(
         emergency="111",
-        name="1737, Need to talk?",
+        name="1737 Need to talk?",
         numbers=(("1737", "1737"),),
         all_day=True,
         second=Line("Depression Helpline", (("0800 111 757", "+64800111757"),), True),
@@ -85,6 +90,7 @@ COUNTRY_HELP = {
         name="Samaritans of Singapore (SOS)",
         numbers=(("1767", "1767"),),
         all_day=True,
+        second=Line("national mindline 1771", (("1771", "1771"),), True),
     ),
     "FR": CountryHelp(
         emergency="112",
@@ -97,7 +103,7 @@ COUNTRY_HELP = {
         name="Centre de Prévention du Suicide",
         numbers=(("0800 32 123", "+3280032123"),),
         all_day=True,
-        second=Line("Télé-Accueil", (("107", "107"),), True),
+        second=Line("Zelfmoordlijn 1813 (in Dutch)", (("1813", "1813"),), True),
     ),
     "CH": CountryHelp(
         emergency="144",
@@ -132,14 +138,15 @@ COUNTRY_HELP = {
     ),
     "CO": CountryHelp(
         emergency="123",
-        name="Línea 106",
+        name="Línea Nacional de Teleorientación en Salud Mental",
         numbers=(("106", "106"),),
         all_day=True,
     ),
     "AR": CountryHelp(
         emergency="911",
         name="Línea Nacional de Orientación y Apoyo en la Urgencia de Salud Mental",
-        numbers=(("0800 999 0091", "+548009990091"),),
+        # Argentine 0800 numbers often don't connect in +54 form.
+        numbers=(("0800 999 0091", "08009990091"),),
         all_day=True,
     ),
     "CL": CountryHelp(
@@ -171,7 +178,7 @@ COUNTRY_HELP = {
         name="자살예방상담전화",
         numbers=(("109", "109"),),
         all_day=True,
-        second=Line("정신건강위기상담전화", (("1577-0199", "15770199"),), True),
+        second=Line("정신건강 위기상담전화", (("1577-0199", "15770199"),), True),
     ),
 }
 

@@ -56,6 +56,12 @@ class EmailCopyTests(SimpleTestCase):
         self.assertIn('1553', crisis_text('en'))
         # A French reader in Belgium gets the Belgian line.
         self.assertIn('0800 32 123', crisis_text('fr', 'BE'))
+        # Each country leads with its national crisis line.
+        self.assertIn('NHS 111', crisis_text('en', 'GB'))
+        self.assertIn('116 123', crisis_text('en', 'GB'))
+        self.assertIn('1813', crisis_text('fr', 'BE'))
+        self.assertIn('1771', crisis_text('en', 'SG'))
+        self.assertIn('Teleorientación', crisis_text('es', 'CO'))
         # Where they are wins over the page language.
         self.assertIn('1553', crisis_text('ko', 'PH'))
         self.assertIn('109', crisis_text('en', 'KR'))
