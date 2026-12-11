@@ -73,5 +73,7 @@ PRAYER = {
     'ecoach': 'Si tu veux parler à quelqu’un, un e-coach répond sur Messenger :',
     'ecoach_computer': 'Sur un ordinateur :',
     'help': 'Si tu veux parler à quelqu’un, voici les lignes d’écoute gratuites de ton pays :',
+    'received_subject': 'Ta demande de prière est bien arrivée',
+    'received': 'Ta demande de prière est bien arrivée, et un Hope Carrier va prier pour toi. Merci de nous l’avoir confiée.',
     'sign_off': 'HopeBegins',
 }

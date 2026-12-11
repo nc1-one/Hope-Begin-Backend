@@ -72,7 +72,8 @@ DAILY = {
     'stopped_back': 'Zu HopeBegins',
 }
 
-# The email sent when a Hope Carrier has prayed for someone.
+# The emails sent when someone's prayer request arrives, and when a Hope
+# Carrier has prayed for them.
 PRAYER = {
     'subject': 'Ein Hope Carrier hat heute für dich gebetet',
     'greeting': 'Hallo {name},',
@@ -84,5 +85,7 @@ PRAYER = {
     'ecoach': 'Wenn du mit jemandem reden möchtest, schreib einem E-Coach im Messenger:',
     'ecoach_computer': 'Am Computer:',
     'help': 'Wenn du mit jemandem reden möchtest, findest du hier die kostenlosen Hilfetelefone in deinem Land:',
+    'received_subject': 'Dein Gebetsanliegen ist angekommen',
+    'received': 'Dein Gebetsanliegen ist bei uns angekommen, und ein Hope Carrier wird für dich beten. Danke, dass du es uns anvertraut hast.',
     'sign_off': 'HopeBegins',
 }

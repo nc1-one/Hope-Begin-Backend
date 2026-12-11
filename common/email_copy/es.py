@@ -68,8 +68,8 @@ DAILY = {
     'stopped_back': 'Ir a HopeBegins',
 }
 
-# When a Hope Carrier has prayed for someone's request. The request itself
-# is never quoted: previews can be seen by others.
+# When someone's prayer request arrives, and when a Hope Carrier has prayed
+# for it. The request itself is never quoted: previews can be seen by others.
 PRAYER = {
     'subject': 'Un Hope Carrier oró por ti hoy',
     'greeting': 'Hola, {name}:',
@@ -82,5 +82,7 @@ PRAYER = {
     'ecoach': 'Si quieres hablar con alguien, hay un e-coach en Messenger:',
     'ecoach_computer': 'En una computadora:',
     'help': 'Si quieres hablar con alguien, aquí están las líneas gratuitas de tu país:',
+    'received_subject': 'Recibimos tu petición de oración',
+    'received': 'Tu petición de oración nos llegó y un Hope Carrier va a orar por ti. Gracias por confiárnosla.',
     'sign_off': 'HopeBegins',
 }

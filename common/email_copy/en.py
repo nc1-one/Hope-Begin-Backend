@@ -68,8 +68,8 @@ DAILY = {
     'stopped_back': 'Go to HopeBegins',
 }
 
-# When a Hope Carrier has prayed for someone's request. The request itself
-# is never quoted: previews can be seen by others.
+# When someone's prayer request arrives, and when a Hope Carrier has prayed
+# for it. The request itself is never quoted: previews can be seen by others.
 PRAYER = {
     'subject': 'A Hope Carrier prayed for you today',
     'greeting': 'Hi {name},',
@@ -81,5 +81,8 @@ PRAYER = {
     'ecoach': 'If you want to talk to someone, an e-coach is on Messenger:',
     'ecoach_computer': 'On a computer:',
     'help': 'If you want to talk to someone, here are the free lines in your country:',
+    # The moment a request arrives, before anyone has prayed.
+    'received_subject': 'We got your prayer request',
+    'received': 'Your prayer request reached us, and a Hope Carrier will pray for you. Thank you for trusting us with it.',
     'sign_off': 'HopeBegins',
 }
