@@ -113,25 +113,31 @@ URGENT_LANGUAGE_NAMES = {
 }
 
 
-@shared_task
-def send_urgent_prayer_alert(lang, country, created_at):
-    """
-    Tell the admin team at once that a prayer request has words about suicide
-    or self-harm. For privacy the email says only that it came, with its
-    language, country and time: never the request, the name or the email.
-    """
-    from datetime import datetime
-    from zoneinfo import ZoneInfo
-
+def admin_team_emails():
+    """Everyone who can sign in to the admin panel (see is_admin_team)."""
     from apps.users.permissions import ADMIN_ROLES
 
-    logger.info("Task send_urgent_prayer_alert triggered")
-    # Everyone who can sign in to the admin panel (see is_admin_team).
-    recipients = list(
+    return list(
         User.objects.filter(role__in=ADMIN_ROLES, is_staff=True, is_active=True)
         .exclude(email='')
         .values_list('email', flat=True)
     )
+
+
+@shared_task
+def send_urgent_prayer_alert(lang, country, created_at, flagged_by=None):
+    """
+    Tell the admin team at once that a prayer request has words about suicide
+    or self-harm, or that its Hope Carrier tapped "Tell a leader" on it
+    (flagged_by is then the carrier's email). For privacy the email says
+    only that it came, with its language, country and time: never the
+    request, the name or the email of the person who asked.
+    """
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    logger.info("Task send_urgent_prayer_alert triggered")
+    recipients = admin_team_emails()
     if not recipients:
         logger.warning("Urgent prayer request arrived, but there is no active admin to tell")
         return 'No admins to alert'
@@ -140,14 +146,29 @@ def send_urgent_prayer_alert(lang, country, created_at):
     utc = sent_at.astimezone(ZoneInfo('UTC'))
     manila = sent_at.astimezone(ZoneInfo('Asia/Manila'))
     subject = "Urgent prayer request on HopeBegins"
+    if flagged_by:
+        why = (
+            "A Hope Carrier tapped Tell a leader on a prayer request given to "
+            "them, so a leader can look at it soon.\n\n"
+            f"Hope Carrier: {flagged_by}\n"
+        )
+        ask = (
+            "Please read the request in the admin panel soon and check in with "
+            "the Hope Carrier."
+        )
+    else:
+        why = "A prayer request just came in with words about suicide or self-harm.\n\n"
+        ask = (
+            "They were emailed their country's crisis line. Please read the request "
+            "in the admin panel soon and assign it to a Hope Carrier."
+        )
     message = (
         "Hi,\n\n"
-        "A prayer request just came in with words about suicide or self-harm.\n\n"
+        f"{why}"
         f"Language: {URGENT_LANGUAGE_NAMES.get(lang, lang)}\n"
         f"Country: {country or 'not known'}\n"
         f"Sent: {utc:%d %b %Y, %H:%M} UTC ({manila:%H:%M} in Manila)\n\n"
-        "They were emailed their country's crisis line. Please read the request "
-        "in the admin panel soon and assign it to a Hope Carrier.\n\n"
+        f"{ask}\n\n"
         "For their privacy, this email leaves out the request and who sent it."
     )
     sent = 0

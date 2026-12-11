@@ -148,7 +148,8 @@ class UserViewSet(viewsets.ModelViewSet):
         # give them to someone else.
         if instance.role == 'carrier':
             instance.assigned_prayers.filter(status__in=['ASSIGNED', 'ON_PROGRESS']).update(
-                status='NEW', assigned_to=None
+                status='NEW', assigned_to=None, assigned_at=None, started_at=None,
+                carrier_reminded_at=None,
             )
         instance.delete()
 

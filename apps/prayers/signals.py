@@ -1,6 +1,8 @@
+from django.conf import settings
 from django.db import transaction
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
+from django.utils import timezone
 from .models import Prayer, PrayerResponse
 from apps.users.tasks import (
     send_prayer_encouragement_email,
@@ -31,8 +33,9 @@ def flag_urgent_request(sender, instance, raw=False, **kwargs):
 def answer_new_request(sender, instance, created, raw=False, **kwargs):
     """
     The moment a request arrives: an email to the requester, in their
-    language, that it came and a Hope Carrier will pray, with their country's
-    crisis line; and if it is urgent, an alert to the admin team.
+    language, that it came and a Hope Carrier will pray within the hours we
+    promise (settings.PRAYER_PROMISE_HOURS), with their country's crisis
+    line; and if it is urgent, an alert to the admin team.
     """
     if not created or raw:
         return
@@ -43,7 +46,7 @@ def answer_new_request(sender, instance, created, raw=False, **kwargs):
     greeting = c['greeting'].format(name=name) if name else c['greeting_no_name']
     # The request itself is not quoted, as in the email after they are prayed for.
     message = (
-        f"{greeting}\n\n{c['received']}\n\n"
+        f"{greeting}\n\n{c['received'].format(hours=settings.PRAYER_PROMISE_HOURS)}\n\n"
         f"{crisis_text(lang, instance.country)}\n\n"
         f"{c['sign_off']}"
     )
@@ -71,8 +74,36 @@ def capture_old_status(sender, instance, **kwargs):
     try:
         old_instance = Prayer.objects.get(pk=instance.pk)
         instance._old_status = old_instance.status
+        instance._old_assigned_to_id = old_instance.assigned_to_id
     except Prayer.DoesNotExist:
         instance._old_status = None
+        instance._old_assigned_to_id = None
+
+
+@receiver(pre_save, sender=Prayer)
+def stamp_progress(sender, instance, raw=False, **kwargs):
+    """
+    When the request was given to its carrier, when they started praying and
+    when it was prayed for, however the change was made: the team's Assign
+    button, the carrier's buttons or an edit in the admin panel.
+    """
+    if raw:
+        return
+    now = timezone.now()
+    old_status = getattr(instance, '_old_status', None)
+    if instance.assigned_to_id != getattr(instance, '_old_assigned_to_id', None):
+        # A new carrier, or none: their own clock and their own reminder.
+        instance.assigned_at = now if instance.assigned_to_id else None
+        instance.started_at = None
+        instance.carrier_reminded_at = None
+    if instance.status in ('NEW', 'ASSIGNED'):
+        instance.started_at = None
+    elif instance.status == 'ON_PROGRESS' and old_status != 'ON_PROGRESS':
+        instance.started_at = now
+    if instance.status != 'COMPLETED':
+        instance.completed_at = None
+    elif old_status != 'COMPLETED':
+        instance.completed_at = now
 
 @receiver(post_save, sender=Prayer)
 def send_prayer_notification(sender, instance, created, **kwargs):
@@ -93,8 +124,14 @@ def send_prayer_notification(sender, instance, created, **kwargs):
         # others, and the person already knows what they asked.
         message = f"{greeting}\n\n{c['prayed']}\n\n"
 
-        # 2. Look for the latest encouragement note (PrayerResponse)
-        latest_response = PrayerResponse.objects.filter(prayer=instance).order_by('-created_at').first()
+        # 2. The carrier's note, only if they ticked "Send me a short note of
+        # encouragement after" on the form. Everyone gets this email, with
+        # their crisis line; the note is the part the box asked for.
+        latest_response = None
+        if instance.wants_follow_up:
+            latest_response = (
+                PrayerResponse.objects.filter(prayer=instance).order_by('-created_at').first()
+            )
         if latest_response:
             message += (
                 f"{c['note']}\n"

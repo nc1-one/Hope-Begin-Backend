@@ -151,6 +151,81 @@ class AnalyticsByLanguageTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
 
 
+class PrayerFollowThroughTests(APITestCase):
+    """How soon requests are prayed for, on the dashboard: not tied to the
+    dates, for the language picked."""
+
+    url = reverse('analytics-overview')
+
+    def setUp(self):
+        from apps.prayers.models import Prayer
+
+        self.admin = get_user_model().objects.create_user(
+            username='admin', email='admin@example.com', password='x', is_staff=True
+        )
+        now = timezone.now()
+
+        def prayer(asked_hours_ago, prayed_hours_ago=None, lang='en', **fields):
+            p = Prayer.objects.create(title='t', email='p@example.com', content='c', lang=lang, **fields)
+            update = {'created_at': now - timedelta(hours=asked_hours_ago)}
+            if prayed_hours_ago is not None:
+                update.update(status='COMPLETED', completed_at=now - timedelta(hours=prayed_hours_ago))
+            elif fields.get('status') == 'COMPLETED':
+                # Prayed for before the time was kept.
+                update['completed_at'] = None
+            Prayer.objects.filter(pk=p.pk).update(**update)
+
+        # Prayed for in 2, 6 and 30 hours; the median is 6.
+        prayer(10, 8)
+        prayer(20, 14, lang='ko')
+        prayer(50, 20)
+        # Prayed for 40 days ago: too long ago to count.
+        prayer(40 * 24 + 5, 40 * 24)
+        # Prayed for before times were kept.
+        prayer(5, status='COMPLETED')
+        # Waiting longer than the promise, and not yet.
+        prayer(30, lang='ko', status='ON_PROGRESS', is_urgent=True)
+        prayer(25)
+        prayer(3, is_urgent=True)
+        # Urgent, but 31 days ago.
+        prayer(31 * 24, is_urgent=True, status='COMPLETED')
+        self.client.force_authenticate(self.admin)
+
+    def follow_through(self, **params):
+        response = self.client.get(self.url, params)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return response.data.get('data', response.data)['prayer_follow_through']
+
+    def test_every_language(self):
+        self.assertEqual(self.follow_through(), {
+            'promise_hours': 24,
+            'median_hours_to_prayed': 6.0,
+            'prayed_last_30_days': 3,
+            'waiting_past_promise': 2,
+            'urgent_last_30_days': 2,
+        })
+
+    def test_one_language_and_dates_that_dont_matter(self):
+        start = (timezone.now() - timedelta(days=2)).date().isoformat()
+        data = self.follow_through(lang='ko', start_date=start)
+        self.assertEqual(
+            (data['median_hours_to_prayed'], data['waiting_past_promise'], data['urgent_last_30_days']),
+            (6.0, 1, 1),
+        )
+
+    def test_none_yet(self):
+        from apps.prayers.models import Prayer
+
+        Prayer.objects.all().delete()
+        self.assertEqual(self.follow_through(), {
+            'promise_hours': 24,
+            'median_hours_to_prayed': None,
+            'prayed_last_30_days': 0,
+            'waiting_past_promise': 0,
+            'urgent_last_30_days': 0,
+        })
+
+
 class DevotionViewsTests(APITestCase):
     def url(self, plan='luke', day=1):
         return reverse('devotion-views', kwargs={'plan': plan, 'day': day})

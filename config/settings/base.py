@@ -225,6 +225,12 @@ CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 CELERY_TIMEZONE = TIME_ZONE
 
+# How soon we tell people who ask for prayer that a Hope Carrier will pray
+# for them, in hours. The email that answers a request says it; its carrier
+# is reminded at half of it, and the admin team is told when it has passed
+# (apps/prayers/tasks.py).
+PRAYER_PROMISE_HOURS = 24
+
 # Stripe Configuration
 STRIPE_PUBLIC_KEY = env('STRIPE_PUBLIC_KEY')
 STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY')
@@ -242,5 +248,10 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.action_plans.tasks.send_due_check_ins',
         # 00:05 UTC is 8:05 AM in Manila.
         'schedule': crontab(hour=0, minute=5),
+    },
+    'remind-about-waiting-prayers': {
+        'task': 'apps.prayers.tasks.remind_about_waiting_prayers',
+        # Every 15 minutes, so a reminder goes out soon after it is due.
+        'schedule': crontab(minute='*/15'),
     },
 }

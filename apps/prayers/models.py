@@ -79,6 +79,28 @@ class Prayer(models.Model):
         related_name='prayers'
     )
     
+    # When it was given to its current carrier, when they started praying,
+    # and when it was marked prayed (signals.stamp_progress), for how long
+    # requests wait.
+    assigned_at = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    # A Hope Carrier tapped "Tell a leader" on it, and when.
+    flagged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='flagged_prayers'
+    )
+    flagged_at = models.DateTimeField(null=True, blank=True)
+
+    # Reminders while it waits (apps/prayers/tasks.py), so each goes once:
+    # to its carrier at half the promised time, to the admin team after it.
+    carrier_reminded_at = models.DateTimeField(null=True, blank=True)
+    team_reminded_at = models.DateTimeField(null=True, blank=True)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
