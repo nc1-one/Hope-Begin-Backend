@@ -14,6 +14,10 @@ class HopeJourney(models.Model):
     country = models.CharField(max_length=2, blank=True, default='')
     is_active = models.BooleanField(default=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # When they used the stop link; cleared if they sign up again. The
+    # address is deleted settings.DATA_RETENTION_MONTHS after it
+    # (common/retention.py).
+    unsubscribed_at = models.DateTimeField(null=True, blank=True)
     
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
