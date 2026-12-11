@@ -230,6 +230,15 @@ STRIPE_PUBLIC_KEY = env('STRIPE_PUBLIC_KEY')
 STRIPE_SECRET_KEY = env('STRIPE_SECRET_KEY')
 STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET')
 
+# How long we keep prayer requests after they are prayed for (or after they
+# came in, if never prayed for) and Daily Hope addresses after someone
+# unsubscribes, in months. The privacy page says so; common/retention.py
+# deletes them once a day.
+DATA_RETENTION_MONTHS = 12
+
+# Task modules outside the apps, which autodiscover_tasks doesn't find.
+CELERY_IMPORTS = ('common.retention',)
+
 from celery.schedules import crontab
 
 CELERY_BEAT_SCHEDULE = {
@@ -237,6 +246,11 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.daily_hope.tasks.send_daily_hope_emails',
         # Set to 00:00 UTC, which equals 8:00 AM local time for +08:00 timezone
         'schedule': crontab(hour=0, minute=0),
+    },
+    'delete-old-data-daily': {
+        'task': 'common.retention.delete_old_data',
+        # 02:30 UTC, 10:30 AM in Manila, clear of the morning emails.
+        'schedule': crontab(hour=2, minute=30),
     },
     'send-plan-check-ins-8am': {
         'task': 'apps.action_plans.tasks.send_due_check_ins',

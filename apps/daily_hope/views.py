@@ -2,6 +2,7 @@ from html import escape
 
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
@@ -62,7 +63,7 @@ class HopeJourneyViewSet(viewsets.ModelViewSet):
         if existing and existing.is_active:
             subscriber = serializer.save()
         else:
-            subscriber = serializer.save(current_day=1, is_active=True, finished_at=None)
+            subscriber = serializer.save(current_day=1, is_active=True, finished_at=None, unsubscribed_at=None)
             send_welcome_and_day_one.delay(subscriber.id)
 
         response = Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -120,7 +121,8 @@ class StopDailyHopeView(View):
         subscriber = get_object_or_404(HopeJourney, pk=pk)
         if subscriber.is_active:
             subscriber.is_active = False
-            subscriber.save(update_fields=['is_active', 'updated_at'])
+            subscriber.unsubscribed_at = timezone.now()
+            subscriber.save(update_fields=['is_active', 'unsubscribed_at', 'updated_at'])
         return self._done(subscriber)
 
     def _done(self, subscriber):
