@@ -69,10 +69,8 @@ def send_password_reset_email(email, reset_url):
         logger.error(f"Error sending password reset email to {email}: {str(e)}", exc_info=True)
         return f"Error sending password reset email: {str(e)}"
 
-@shared_task
-def send_prayer_encouragement_email(to_email, subject, message, lang='en'):
-    """The "a Hope Carrier prayed for you" email, in the language they asked in."""
-    logger.info("Task send_prayer_encouragement_email triggered")
+def _send_to_requester(to_email, subject, message, lang):
+    """An email to someone who asked for prayer, in the language they asked in."""
     c = copy_for(lang).DAILY
     url = get_site_url(site_path(lang, '/'))
     text = f"{message}\n\n{c['visit']}{colon(lang)}{url}"
@@ -81,14 +79,92 @@ def send_prayer_encouragement_email(to_email, subject, message, lang='en'):
         + button_html(url, c['visit'], c['or_open_link']),
         lang,
     )
+    email = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [to_email])
+    email.attach_alternative(html, 'text/html')
+    email.send(fail_silently=False)
+
+
+@shared_task
+def send_prayer_encouragement_email(to_email, subject, message, lang='en'):
+    """The "a Hope Carrier prayed for you" email, in the language they asked in."""
+    logger.info("Task send_prayer_encouragement_email triggered")
     try:
-        email = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [to_email])
-        email.attach_alternative(html, 'text/html')
-        email.send(fail_silently=False)
+        _send_to_requester(to_email, subject, message, lang)
         return 'Encouragement email sent'
     except Exception as e:
         logger.error(f"Error sending encouragement email: {str(e)}", exc_info=True)
         return f"Error sending encouragement email: {str(e)}"
+
+
+@shared_task
+def send_prayer_received_email(to_email, subject, message, lang='en'):
+    """The "your request arrived" email, sent the moment someone asks for prayer."""
+    logger.info("Task send_prayer_received_email triggered")
+    try:
+        _send_to_requester(to_email, subject, message, lang)
+        return 'Received email sent'
+    except Exception as e:
+        logger.error(f"Error sending received email: {str(e)}", exc_info=True)
+        return f"Error sending received email: {str(e)}"
+
+
+URGENT_LANGUAGE_NAMES = {
+    'en': 'English', 'tl': 'Taglish', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'ko': 'Korean',
+}
+
+
+@shared_task
+def send_urgent_prayer_alert(lang, country, created_at):
+    """
+    Tell the admin team at once that a prayer request has words about suicide
+    or self-harm. For privacy the email says only that it came, with its
+    language, country and time: never the request, the name or the email.
+    """
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from apps.users.permissions import ADMIN_ROLES
+
+    logger.info("Task send_urgent_prayer_alert triggered")
+    # Everyone who can sign in to the admin panel (see is_admin_team).
+    recipients = list(
+        User.objects.filter(role__in=ADMIN_ROLES, is_staff=True, is_active=True)
+        .exclude(email='')
+        .values_list('email', flat=True)
+    )
+    if not recipients:
+        logger.warning("Urgent prayer request arrived, but there is no active admin to tell")
+        return 'No admins to alert'
+
+    sent_at = datetime.fromisoformat(created_at)
+    utc = sent_at.astimezone(ZoneInfo('UTC'))
+    manila = sent_at.astimezone(ZoneInfo('Asia/Manila'))
+    subject = "Urgent prayer request on HopeBegins"
+    message = (
+        "Hi,\n\n"
+        "A prayer request just came in with words about suicide or self-harm.\n\n"
+        f"Language: {URGENT_LANGUAGE_NAMES.get(lang, lang)}\n"
+        f"Country: {country or 'not known'}\n"
+        f"Sent: {utc:%d %b %Y, %H:%M} UTC ({manila:%H:%M} in Manila)\n\n"
+        "They were emailed their country's crisis line. Please read the request "
+        "in the admin panel soon and assign it to a Hope Carrier.\n\n"
+        "For their privacy, this email leaves out the request and who sent it."
+    )
+    sent = 0
+    # One email each, so no admin's address is shown to the others.
+    for email in recipients:
+        try:
+            send_notification_email(
+                subject,
+                message,
+                [email],
+                path="/admin/manage-prayers",
+                button_label="Open prayer requests",
+            )
+            sent += 1
+        except Exception as e:
+            logger.error(f"Error sending urgent prayer alert: {str(e)}", exc_info=True)
+    return f"Urgent prayer alert sent to {sent} of {len(recipients)} admins"
 
 @shared_task
 def send_assignment_notification_email(carrier_email, prayer_title=None):

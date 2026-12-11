@@ -1,14 +1,70 @@
+from django.db import transaction
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 from .models import Prayer, PrayerResponse
-from apps.users.tasks import send_prayer_encouragement_email
+from apps.users.tasks import (
+    send_prayer_encouragement_email,
+    send_prayer_received_email,
+    send_urgent_prayer_alert,
+)
 from apps.action_plans.emails import ECOACH_APP_URL, ECOACH_WEB_URL
-from common.email_copy import ECOACH_LANGUAGES, copy_for, site_path
+from common.crisis import mentions_crisis
+from common.email_copy import ECOACH_LANGUAGES, LANGUAGES, copy_for, site_path
 from common.email_parts import crisis_text
 from common.utils import get_site_url
 import logging
 
 logger = logging.getLogger(__name__)
+
+
+@receiver(pre_save, sender=Prayer)
+def flag_urgent_request(sender, instance, raw=False, **kwargs):
+    # Once, when the request arrives: words about suicide or self-harm in the
+    # name or the request mark it urgent, so the team sees it first.
+    if raw or not instance._state.adding:
+        return
+    if mentions_crisis(instance.title, instance.content):
+        instance.is_urgent = True
+
+
+@receiver(post_save, sender=Prayer)
+def answer_new_request(sender, instance, created, raw=False, **kwargs):
+    """
+    The moment a request arrives: an email to the requester, in their
+    language, that it came and a Hope Carrier will pray, with their country's
+    crisis line; and if it is urgent, an alert to the admin team.
+    """
+    if not created or raw:
+        return
+    lang = instance.lang if instance.lang in LANGUAGES else 'en'
+    c = copy_for(lang).PRAYER
+    # The title field holds the requester's first name.
+    name = '' if instance.is_anonymous else (instance.title or '').strip()
+    greeting = c['greeting'].format(name=name) if name else c['greeting_no_name']
+    # The request itself is not quoted, as in the email after they are prayed for.
+    message = (
+        f"{greeting}\n\n{c['received']}\n\n"
+        f"{crisis_text(lang, instance.country)}\n\n"
+        f"{c['sign_off']}"
+    )
+    email, subject, urgent = instance.email, c['received_subject'], instance.is_urgent
+    country, created_at = instance.country, instance.created_at.isoformat()
+
+    def queue():
+        # Once the request is saved for good. If the queue is down the
+        # request is still saved, so log it and let the person carry on.
+        if urgent:
+            try:
+                send_urgent_prayer_alert.delay(lang, country, created_at)
+            except Exception:
+                logger.exception(f"Could not queue the urgent alert for prayer {instance.id}")
+        try:
+            send_prayer_received_email.delay(email, subject, message, lang)
+        except Exception:
+            logger.exception(f"Could not queue the received email for prayer {instance.id}")
+
+    transaction.on_commit(queue)
+
 
 @receiver(pre_save, sender=Prayer)
 def capture_old_status(sender, instance, **kwargs):

@@ -121,8 +121,12 @@ class AdminPrayerSerializer(serializers.ModelSerializer):
             # The page language they asked from, which the email back is
             # written in, and the country for its crisis line.
             'lang', 'country',
+            # Words about suicide or self-harm, flagged when it arrived.
+            'is_urgent',
         )
-        read_only_fields = ('id', 'created_at', 'updated_at', 'responses', 'lang', 'country')
+        read_only_fields = (
+            'id', 'created_at', 'updated_at', 'responses', 'lang', 'country', 'is_urgent',
+        )
 
 
 class CarrierPrayerSerializer(serializers.ModelSerializer):
@@ -144,7 +148,7 @@ class CarrierPrayerSerializer(serializers.ModelSerializer):
         fields = (
             'id', 'title', 'content', 'category', 'category_display',
             'isAnonymous', 'shareFirstName', 'wantsFollowUp',
-            'status', 'lang', 'created_at', 'updated_at', 'responses',
+            'status', 'lang', 'is_urgent', 'created_at', 'updated_at', 'responses',
             'organization_name',
         )
         read_only_fields = fields

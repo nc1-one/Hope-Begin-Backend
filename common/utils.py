@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 from html import escape
 
@@ -27,24 +28,31 @@ def validate_form_time(start_time_ms, min_seconds=3):
     except (ValueError, TypeError):
         return False
 
+SPAM_KEYWORDS = (
+    'crypto', 'bitcoin', 'ethereum', 'seo', 'marketing',
+    'click here', 'buy now', 'money back', 'win prize',
+    'casino', 'discount', 'viagra',
+)
+
+# Whole words only, so "Seoul" is not "seo". "porn" and "cheap" are left
+# out: people ask for prayer about a porn addiction, and "cheap" turns up in
+# ordinary requests. Words in a phrase may be split by any spaces or line
+# breaks.
+SPAM_PATTERN = re.compile(
+    r'\b(?:'
+    + '|'.join(r'\s+'.join(re.escape(word) for word in keyword.split()) for keyword in SPAM_KEYWORDS)
+    + r')\b',
+    re.IGNORECASE,
+)
+
+
 def check_spam_keywords(text):
     """
     Checks if the text contains common spam/phishing keywords.
     """
     if not text:
         return False
-        
-    spam_keywords = [
-        'crypto', 'bitcoin', 'ethereum', 'seo', 'marketing', 
-        'click here', 'buy now', 'money back', 'win prize',
-        'casino', 'porn', 'cheap', 'discount', 'viagra'
-    ]
-    
-    text_lower = text.lower()
-    for keyword in spam_keywords:
-        if keyword in text_lower:
-            return True
-    return False
+    return SPAM_PATTERN.search(text) is not None
 
 
 def get_site_url(path="/"):

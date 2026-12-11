@@ -49,12 +49,14 @@ class PrayerViewSet(viewsets.ModelViewSet):
         'country': ['exact'],
         'organization': ['exact'],
         'assigned_to': ['exact'],
+        'is_urgent': ['exact'],
         # date__ lookups include the whole end day; plain lte stops at its
         # first second.
         'created_at': ['gte', 'lte', 'date__gte', 'date__lte'],
     }
     search_fields = ['title', 'content', 'email']
-    ordering_fields = ['created_at', 'updated_at']
+    # ?ordering=-is_urgent,-created_at puts urgent requests first.
+    ordering_fields = ['created_at', 'updated_at', 'is_urgent']
     ordering = ['-created_at']
 
     # What a Hope Carrier may do: see their requests and pray for them.

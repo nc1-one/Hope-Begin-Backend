@@ -46,7 +46,10 @@ class Prayer(models.Model):
     # and where the phone was, for its crisis line (blank if unknown).
     lang = models.CharField(max_length=2, default='en')
     country = models.CharField(max_length=2, blank=True, default='')
-    
+    # Set when the request arrives if it has words about suicide or
+    # self-harm (common/crisis.py), so the team sees it first.
+    is_urgent = models.BooleanField(default=False)
+
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='NEW')
     
     # Optional link to an organization
