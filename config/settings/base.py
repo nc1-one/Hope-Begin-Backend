@@ -185,8 +185,20 @@ REST_FRAMEWORK = {
         'public_form': '100/hour',
         'action_plan_email': '30/hour',
         'analytics_click': '300/hour',
+        # Every sign-in request (password or two-step code), per address.
+        # Wrong tries have a tighter cap of their own: 10 per 15 minutes,
+        # per account and per address (apps/users/throttles.py).
+        'login': '60/hour',
     }
 }
+
+# Two-step sign-in (an authenticator app code after the password) for the
+# admin team. Anyone on the team can turn it on for themselves. When this is
+# True, an admin without it can sign in only to set it up, and Django admin
+# refuses them too. Hope Carriers are never asked. Off by default, so a deploy
+# can't lock anyone out: set ADMIN_TWO_STEP_REQUIRED=True in .env once the
+# team has set it up.
+ADMIN_TWO_STEP_REQUIRED = env.bool('ADMIN_TWO_STEP_REQUIRED', default=False)
 
 # Simple JWT configuration
 SIMPLE_JWT = {

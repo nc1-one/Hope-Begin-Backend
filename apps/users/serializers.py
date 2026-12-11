@@ -1,12 +1,41 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import update_last_login
 from django.contrib.auth.tokens import default_token_generator
 from django.utils.http import urlsafe_base64_decode
 from django.utils.encoding import force_str
 from django.utils.crypto import get_random_string
 from rest_framework import serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenObtainSerializer
+from rest_framework_simplejwt.settings import api_settings as jwt_settings
+
+from . import two_step
 
 User = get_user_model()
+
+
+def user_summary(user):
+    return {
+        'id': user.id,
+        'email': user.email,
+        'username': user.username,
+        'role': user.role,
+        'is_approved': user.is_approved,
+        'first_name': user.first_name,
+        'last_name': user.last_name,
+    }
+
+
+def token_payload(user):
+    """The usual sign-in answer: access and refresh tokens, and who signed in."""
+    refresh = MyTokenObtainPairSerializer.get_token(user)
+    if jwt_settings.UPDATE_LAST_LOGIN:
+        update_last_login(None, user)
+    return {
+        'refresh': str(refresh),
+        'access': str(refresh.access_token),
+        'user': user_summary(user),
+    }
+
 
 class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
     @classmethod
@@ -19,24 +48,32 @@ class MyTokenObtainPairSerializer(TokenObtainPairSerializer):
         return token
 
     def validate(self, attrs):
-        data = super().validate(attrs)
-        
-        if not self.user.is_approved and self.user.role != 'admin':
+        # Check the password only; tokens come below, or after the second step.
+        TokenObtainSerializer.validate(self, attrs)
+        user = self.user
+
+        if not user.is_approved and user.role != 'admin':
             raise serializers.ValidationError({
                 "detail": "Your account is pending admin approval."
             })
 
-        # Add extra responses
-        data['user'] = {
-            'id': self.user.id,
-            'email': self.user.email,
-            'username': self.user.username,
-            'role': self.user.role,
-            'is_approved': self.user.is_approved,
-            'first_name': self.user.first_name,
-            'last_name': self.user.last_name,
-        }
-        return data
+        # Two-step: the password alone gets a short-lived ticket, not tokens.
+        if two_step.two_step_applies(user):
+            if two_step.has_two_step(user):
+                return {
+                    'two_step_required': True,
+                    'ticket': two_step.make_ticket(user, two_step.CODE),
+                    'expires_in': two_step.ticket_max_age(two_step.CODE),
+                }
+            if two_step.is_required():
+                # Required and not set up yet: the ticket opens the setup only.
+                return {
+                    'two_step_setup_required': True,
+                    'ticket': two_step.make_ticket(user, two_step.SETUP),
+                    'expires_in': two_step.ticket_max_age(two_step.SETUP),
+                }
+
+        return token_payload(user)
 
 class UserSerializer(serializers.ModelSerializer):
     prayer_count = serializers.SerializerMethodField()
