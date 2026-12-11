@@ -1,3 +1,4 @@
+from datetime import timedelta
 from unittest import mock
 
 from django.core import mail
@@ -278,7 +279,8 @@ class NewPrayerRequestTests(APITestCase):
         c = copy_for('fr').PRAYER
         self.assertEqual((to_email, lang), ('ana@example.com', 'fr'))
         self.assertEqual(subject, c['received_subject'])
-        self.assertTrue(message.startswith(f"Bonjour Camille,\n\n{c['received']}\n\n"))
+        self.assertTrue(message.startswith(f"Bonjour Camille,\n\n{c['received'].format(hours=24)}\n\n"))
+        self.assertIn('dans les 24 heures', message)
         # Belgium's line, where the phone was.
         self.assertIn('0800 32 123', message)
         self.assertNotIn('Priez pour ma sœur.', message)
@@ -289,8 +291,8 @@ class NewPrayerRequestTests(APITestCase):
         to_email, subject, message, lang = received.delay.call_args.args
         self.assertEqual(subject, 'We got your prayer request')
         self.assertTrue(message.startswith(
-            'Hi Ana,\n\nYour prayer request reached us, and a Hope Carrier will pray for you. '
-            'Thank you for trusting us with it.\n\nIn crisis or thinking of ending your life?'
+            'Hi Ana,\n\nYour prayer request reached us, and a Hope Carrier will pray for you '
+            'within 24 hours. Thank you for trusting us with it.\n\nIn crisis or thinking of ending your life?'
         ))
         self.assertIn('1553', message)
         self.assertNotIn('Please pray for my mom.', message)
@@ -448,3 +450,412 @@ class UrgentFlagForTheTeamTests(APITestCase):
         rows = self.rows(self.client.get(reverse('prayer-request-list')))
         self.assertEqual({row['id']: row['is_urgent'] for row in rows},
                          {str(self.urgent.pk): True, str(self.calm.pk): False})
+
+
+def make_user(email, role, **extra):
+    from django.contrib.auth import get_user_model
+
+    return get_user_model().objects.create_user(
+        username=email, email=email, password='not-a-real-password-1', role=role,
+        is_approved=True, is_staff=role in ('admin', 'staff'), **extra
+    )
+
+
+class SignInMixin:
+    def sign_in(self, user):
+        from rest_framework_simplejwt.tokens import RefreshToken
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {RefreshToken.for_user(user).access_token}')
+
+    def data(self, response):
+        return response.data.get('data', response.data)
+
+
+@mock.patch('apps.prayers.views.send_assignment_notification_email')
+@mock.patch('apps.prayers.signals.send_prayer_encouragement_email')
+class ProgressTimesTests(SignInMixin, APITestCase):
+    """When a request was given to a carrier, started and prayed for, however
+    the change came, for the team only."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.staff = make_user('staff@example.com', 'staff')
+        self.carrier = make_user('carrier@example.com', 'carrier')
+        self.other = make_user('other@example.com', 'carrier')
+        self.prayer = Prayer.objects.create(title='Ana', email='ana@example.com', content='Pray for my mom.')
+
+    def test_assign_start_and_pray_each_stamp_their_time(self, encouragement, assignment):
+        self.assertEqual((self.prayer.assigned_at, self.prayer.started_at, self.prayer.completed_at), (None, None, None))
+        self.sign_in(self.staff)
+        self.client.post(reverse('prayer-request-assign', args=[self.prayer.pk]),
+                         {'carrier_id': str(self.carrier.pk)}, format='json')
+        self.prayer.refresh_from_db()
+        self.assertIsNotNone(self.prayer.assigned_at)
+        self.assertIsNone(self.prayer.started_at)
+
+        self.sign_in(self.carrier)
+        self.client.post(reverse('prayer-request-start-praying', args=[self.prayer.pk]), format='json')
+        self.prayer.refresh_from_db()
+        self.assertEqual(self.prayer.status, 'ON_PROGRESS')
+        self.assertGreaterEqual(self.prayer.started_at, self.prayer.assigned_at)
+
+        self.client.post(reverse('prayer-request-mark-prayed', args=[self.prayer.pk]), {}, format='json')
+        self.prayer.refresh_from_db()
+        self.assertEqual(self.prayer.status, 'COMPLETED')
+        self.assertGreaterEqual(self.prayer.completed_at, self.prayer.started_at)
+        completed_at = self.prayer.completed_at
+
+        # Saving it again later keeps the time it was prayed for.
+        self.prayer.category = 'HEALTH'
+        self.prayer.save()
+        self.prayer.refresh_from_db()
+        self.assertEqual(self.prayer.completed_at, completed_at)
+
+    def test_an_edit_in_the_admin_panel_counts_too(self, encouragement, assignment):
+        self.sign_in(self.staff)
+        detail = reverse('prayer-request-detail', args=[self.prayer.pk])
+        self.client.patch(detail, {'status': 'COMPLETED'}, format='json')
+        self.prayer.refresh_from_db()
+        self.assertIsNotNone(self.prayer.completed_at)
+        # Opened again: not prayed for any more.
+        self.client.patch(detail, {'status': 'NEW'}, format='json')
+        self.prayer.refresh_from_db()
+        self.assertIsNone(self.prayer.completed_at)
+
+    def test_a_new_carrier_gets_their_own_clock_and_reminder(self, encouragement, assignment):
+        from django.utils import timezone
+
+        self.sign_in(self.staff)
+        url = reverse('prayer-request-assign', args=[self.prayer.pk])
+        self.client.post(url, {'carrier_id': str(self.carrier.pk)}, format='json')
+        Prayer.objects.filter(pk=self.prayer.pk).update(carrier_reminded_at=timezone.now())
+        self.prayer.refresh_from_db()
+        first = self.prayer.assigned_at
+
+        # The same carrier again: nothing changes.
+        self.client.post(url, {'carrier_id': str(self.carrier.pk)}, format='json')
+        self.prayer.refresh_from_db()
+        self.assertEqual(self.prayer.assigned_at, first)
+        self.assertIsNotNone(self.prayer.carrier_reminded_at)
+
+        self.client.post(url, {'carrier_id': str(self.other.pk)}, format='json')
+        self.prayer.refresh_from_db()
+        self.assertGreater(self.prayer.assigned_at, first)
+        self.assertIsNone(self.prayer.carrier_reminded_at)
+
+    def test_the_team_sees_the_times_but_cannot_change_them(self, encouragement, assignment):
+        self.sign_in(self.staff)
+        detail = reverse('prayer-request-detail', args=[self.prayer.pk])
+        response = self.client.patch(detail, {'completed_at': '2020-01-01T00:00:00Z'}, format='json')
+        self.assertEqual(response.status_code, 200)
+        data = self.data(response)
+        # flagged_by_email comes, like assigned_to_email, once there is one.
+        for field in ('assigned_at', 'started_at', 'completed_at', 'flagged_at', 'flagged_by',
+                      'carrier_reminded_at', 'team_reminded_at'):
+            self.assertIn(field, data)
+        self.assertIsNone(data['completed_at'])
+
+    def test_a_carrier_sees_none_of_them(self, encouragement, assignment):
+        Prayer.objects.filter(pk=self.prayer.pk).update(assigned_to=self.carrier, status='ASSIGNED')
+        self.sign_in(self.carrier)
+        data = self.data(self.client.get(reverse('prayer-request-detail', args=[self.prayer.pk])))
+        for field in ('assigned_at', 'started_at', 'completed_at', 'flagged_by', 'carrier_reminded_at', 'email'):
+            self.assertNotIn(field, data)
+
+    def test_removing_a_carrier_clears_their_clock(self, encouragement, assignment):
+        self.sign_in(self.staff)
+        self.client.post(reverse('prayer-request-assign', args=[self.prayer.pk]),
+                         {'carrier_id': str(self.carrier.pk)}, format='json')
+        self.client.delete(reverse('user-detail', args=[self.carrier.pk]))
+        self.prayer.refresh_from_db()
+        self.assertEqual((self.prayer.status, self.prayer.assigned_at, self.prayer.started_at), ('NEW', None, None))
+
+
+class PromiseInTheReceivedEmailTests(TestCase):
+    @mock.patch('apps.prayers.signals.send_prayer_received_email')
+    def test_every_language_says_the_hours_from_the_setting(self, received):
+        expected = {
+            'en': 'within 48 hours', 'tl': 'sa loob ng 48 oras', 'fr': 'dans les 48 heures',
+            'de': 'innerhalb von 48 Stunden', 'es': 'en las próximas 48 horas', 'ko': '48시간 안에',
+        }
+        with override_settings(PRAYER_PROMISE_HOURS=48):
+            for lang, words in expected.items():
+                with self.captureOnCommitCallbacks(execute=True):
+                    Prayer.objects.create(title='Ana', email=f'{lang}@example.com', content='Pray for me.', lang=lang)
+                message = received.delay.call_args.args[2]
+                self.assertIn(words, message, lang)
+                self.assertNotIn('{hours}', message)
+                for dash in ('—', '–'):
+                    self.assertNotIn(dash, message)
+                if lang not in ('en', 'tl'):
+                    self.assertNotIn('!', message)
+
+
+@mock.patch('apps.prayers.signals.send_prayer_encouragement_email')
+class SendMeANoteAfterTests(TestCase):
+    """Everyone hears they were prayed for, with their crisis line. The
+    carrier's note goes only to those who ticked "Send me a short note of
+    encouragement after"."""
+
+    def pray(self, wants_follow_up):
+        from .models import PrayerResponse
+
+        prayer = Prayer.objects.create(
+            title='Ana', email='ana@example.com', content='Pray for my mom.', wants_follow_up=wants_follow_up,
+        )
+        PrayerResponse.objects.create(prayer=prayer, content='God is with you and your mom.')
+        prayer.status = 'COMPLETED'
+        prayer.save()
+
+    def test_the_note_goes_when_they_asked_for_it(self, task):
+        self.pray(wants_follow_up=True)
+        message = task.delay.call_args.args[2]
+        self.assertIn('They wrote a note for you:', message)
+        self.assertIn('God is with you and your mom.', message)
+        self.assertIn('1553', message)
+
+    def test_without_the_box_the_email_still_goes_without_the_note(self, task):
+        self.pray(wants_follow_up=False)
+        task.delay.assert_called_once()
+        message = task.delay.call_args.args[2]
+        self.assertIn('A Hope Carrier prayed for your request today.', message)
+        self.assertNotIn('God is with you', message)
+        self.assertNotIn('They wrote a note for you:', message)
+        self.assertIn('1553', message)
+
+
+@mock.patch('apps.prayers.signals.send_urgent_prayer_alert')
+@mock.patch('apps.prayers.views.send_urgent_prayer_alert')
+class TellALeaderTests(SignInMixin, APITestCase):
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.staff = make_user('staff@example.com', 'staff')
+        self.carrier = make_user('carrier@example.com', 'carrier')
+        self.other = make_user('other@example.com', 'carrier')
+        self.prayer = Prayer.objects.create(
+            title='Ana', email='ana@example.com', content='Pray for my mom.', lang='es', country='MX',
+            status='ON_PROGRESS', assigned_to=self.carrier,
+        )
+        self.url = reverse('prayer-request-tell-leader', args=[self.prayer.pk])
+
+    def tell(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            return self.client.post(self.url, format='json')
+
+    def test_marks_it_urgent_and_alerts_the_team_once(self, alert, new_alert):
+        self.assertFalse(self.prayer.is_urgent)
+        self.sign_in(self.carrier)
+        response = self.tell()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.message, 'A leader has been told.')
+        self.prayer.refresh_from_db()
+        self.assertTrue(self.prayer.is_urgent)
+        self.assertEqual(self.prayer.flagged_by, self.carrier)
+        self.assertIsNotNone(self.prayer.flagged_at)
+        self.assertEqual(self.prayer.status, 'ON_PROGRESS')
+        alert.delay.assert_called_once_with('es', 'MX', self.prayer.created_at.isoformat(), 'carrier@example.com')
+        data = self.data(response)
+        self.assertTrue(data['is_urgent'])
+        self.assertIsNotNone(data['flagged_at'])
+        self.assertNotIn('email', data)
+        self.assertNotIn('flagged_by', data)
+
+        # Again: nothing new.
+        again = self.tell()
+        self.assertEqual((again.status_code, again.message), (200, 'A leader was already told.'))
+        alert.delay.assert_called_once()
+
+    def test_already_urgent_still_tells_a_leader(self, alert, new_alert):
+        Prayer.objects.filter(pk=self.prayer.pk).update(is_urgent=True)
+        self.sign_in(self.carrier)
+        self.tell()
+        alert.delay.assert_called_once()
+
+    def test_only_its_own_carrier(self, alert, new_alert):
+        self.sign_in(self.other)
+        self.assertEqual(self.tell().status_code, 404)
+        self.sign_in(self.staff)
+        self.assertEqual(self.tell().status_code, 403)
+        self.client.credentials()
+        self.assertIn(self.tell().status_code, (401, 403))
+        self.prayer.refresh_from_db()
+        self.assertFalse(self.prayer.is_urgent)
+        alert.delay.assert_not_called()
+
+    def test_the_team_sees_who_told_them(self, alert, new_alert):
+        self.sign_in(self.carrier)
+        self.tell()
+        self.sign_in(self.staff)
+        data = self.data(self.client.get(reverse('prayer-request-detail', args=[self.prayer.pk])))
+        self.assertEqual(data['flagged_by_email'], 'carrier@example.com')
+        self.assertTrue(data['is_urgent'])
+
+
+class TellALeaderAlertEmailTests(TestCase):
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_the_alert_names_the_carrier_and_leaves_out_the_request(self):
+        from apps.users.tasks import send_urgent_prayer_alert
+
+        make_user('boss@example.com', 'admin')
+        prayer = Prayer.objects.create(title='Ana', email='ana@example.com', content='Pray for my mom.', lang='fr')
+        send_urgent_prayer_alert('fr', 'BE', prayer.created_at.isoformat(), 'carrier@example.com')
+
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ['boss@example.com'])
+        self.assertEqual(message.subject, 'Urgent prayer request on HopeBegins')
+        for body in (message.body, message.alternatives[0][0]):
+            self.assertIn('Tell a leader', body)
+            self.assertIn('carrier@example.com', body)
+            self.assertIn('French', body)
+            for private in ('Ana', 'ana@example.com', 'Pray for my mom'):
+                self.assertNotIn(private, body)
+        self.assertNotIn('words about suicide', message.body)
+        self.assertNotIn('!', message.body)
+        self.assertNotIn('—', message.body)
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend', PRAYER_PROMISE_HOURS=24)
+class WaitingPrayerReminderTests(TestCase):
+    """The carrier is reminded once at half the promise, the team is told
+    once when it has passed, and nobody is emailed twice."""
+
+    def setUp(self):
+        self.boss = make_user('boss@example.com', 'admin')
+        self.staff = make_user('staff@example.com', 'staff')
+        self.carrier = make_user('carrier@example.com', 'carrier')
+        self.other = make_user('other@example.com', 'carrier')
+
+    def prayer(self, hours_ago, assigned_hours_ago=None, carrier=None, **fields):
+        from django.utils import timezone
+
+        now = timezone.now()
+        prayer = Prayer.objects.create(
+            title='Ana', email='ana@example.com', content='Pray for my mom.',
+            assigned_to=carrier, status='ASSIGNED' if carrier else 'NEW', **fields
+        )
+        update = {'created_at': now - timedelta(hours=hours_ago)}
+        if assigned_hours_ago is not None:
+            update['assigned_at'] = now - timedelta(hours=assigned_hours_ago)
+        Prayer.objects.filter(pk=prayer.pk).update(**update)
+        prayer.refresh_from_db()
+        return prayer
+
+    def run_reminders(self):
+        from .tasks import remind_about_waiting_prayers
+
+        mail.outbox = []
+        remind_about_waiting_prayers()
+        return mail.outbox
+
+    def sent_to(self, outbox):
+        return sorted(m.to[0] for m in outbox)
+
+    def test_the_carrier_is_reminded_once_at_half_the_promise(self):
+        early = self.prayer(11, 10, self.carrier)
+        due = self.prayer(13, 12, self.carrier)
+        outbox = self.run_reminders()
+        self.assertEqual(self.sent_to(outbox), ['carrier@example.com'])
+        message = outbox[0]
+        self.assertEqual(message.subject, 'A prayer request is waiting for you')
+        self.assertIn('A prayer request assigned to you has waited 13 hours.', message.body)
+        self.assertIn('within 24 hours', message.body)
+        self.assertIn('/login/carrier', message.body)
+        for body in (message.body, message.alternatives[0][0]):
+            for private in ('Ana', 'ana@example.com', 'Pray for my mom'):
+                self.assertNotIn(private, body)
+        self.assertNotIn('!', message.body)
+        self.assertNotIn('—', message.body)
+
+        due.refresh_from_db()
+        early.refresh_from_db()
+        self.assertIsNotNone(due.carrier_reminded_at)
+        self.assertIsNone(early.carrier_reminded_at)
+        self.assertEqual(self.run_reminders(), [])
+
+    def test_one_email_for_several_requests(self):
+        self.prayer(13, 12, self.carrier)
+        self.prayer(20, 19, self.carrier)
+        self.prayer(14, 13, self.other)
+        outbox = self.run_reminders()
+        self.assertEqual(self.sent_to(outbox), ['carrier@example.com', 'other@example.com'])
+        mine = next(m for m in outbox if m.to == ['carrier@example.com'])
+        self.assertEqual(mine.subject, '2 prayer requests are waiting for you')
+        self.assertIn('The oldest has waited 20 hours.', mine.body)
+
+    def test_not_within_an_hour_of_being_assigned(self):
+        late = self.prayer(15, 0.5, self.carrier)
+        self.assertEqual(self.run_reminders(), [])
+        Prayer.objects.filter(pk=late.pk).update(assigned_at=late.assigned_at - timedelta(hours=1))
+        self.assertEqual(self.sent_to(self.run_reminders()), ['carrier@example.com'])
+
+    def test_prayed_for_or_unassigned_requests_skip_the_carrier(self):
+        done = self.prayer(13, 12, self.carrier)
+        Prayer.objects.filter(pk=done.pk).update(status='COMPLETED')
+        self.prayer(13)
+        self.assertEqual(self.run_reminders(), [])
+
+    def test_the_team_is_told_once_when_the_promise_has_passed(self):
+        self.prayer(23)
+        new = self.prayer(25, lang='ko', country='KR')
+        started = self.prayer(30, 29, self.carrier)
+        Prayer.objects.filter(pk=started.pk).update(status='ON_PROGRESS', carrier_reminded_at=started.created_at)
+        done = self.prayer(40, 39, self.carrier)
+        Prayer.objects.filter(pk=done.pk).update(status='COMPLETED')
+
+        outbox = self.run_reminders()
+        self.assertEqual(self.sent_to(outbox), ['boss@example.com', 'staff@example.com'])
+        message = outbox[0]
+        self.assertEqual(message.subject, '2 prayer requests have waited longer than 24 hours')
+        self.assertIn('- Waited 25 hours, Korean, KR, not assigned yet', message.body)
+        self.assertIn('- Waited 30 hours, English, country not known, carrier@example.com started praying',
+                      message.body)
+        self.assertIn('/admin/manage-prayers', message.body)
+        for body in (message.body, message.alternatives[0][0]):
+            for private in ('Ana', 'ana@example.com', 'Pray for my mom'):
+                self.assertNotIn(private, body)
+        self.assertNotIn('!', message.body)
+        self.assertNotIn('—', message.body)
+        new.refresh_from_db()
+        self.assertIsNotNone(new.team_reminded_at)
+
+        self.assertEqual(self.run_reminders(), [])
+
+    def test_an_urgent_request_says_so(self):
+        self.prayer(26, is_urgent=True)
+        body = self.run_reminders()[0].body
+        self.assertIn('not assigned yet, urgent', body)
+        self.assertEqual(body.count('Waited'), 1)
+
+    def test_a_long_list_is_cut_short(self):
+        for _ in range(23):
+            self.prayer(30)
+        body = self.run_reminders()[0].body
+        self.assertEqual(body.count('- Waited'), 20)
+        self.assertIn('- And 3 more, waiting longer', body)
+
+    def test_an_email_that_fails_is_tried_again(self):
+        due = self.prayer(13, 12, self.carrier)
+        with mock.patch('apps.prayers.tasks.send_notification_email', side_effect=ConnectionError('smtp down')):
+            with self.assertLogs('apps.prayers.tasks', 'ERROR'):
+                self.run_reminders()
+        due.refresh_from_db()
+        self.assertIsNone(due.carrier_reminded_at)
+        self.assertEqual(self.sent_to(self.run_reminders()), ['carrier@example.com'])
+
+    def test_the_promise_is_one_setting(self):
+        self.prayer(7, 6, self.carrier)
+        self.assertEqual(self.run_reminders(), [])
+        with override_settings(PRAYER_PROMISE_HOURS=12):
+            outbox = self.run_reminders()
+        self.assertEqual(self.sent_to(outbox), ['carrier@example.com'])
+        self.assertIn('within 12 hours', outbox[0].body)
+
+    def test_it_runs_on_a_schedule(self):
+        from django.conf import settings
+
+        schedule = settings.CELERY_BEAT_SCHEDULE['remind-about-waiting-prayers']
+        self.assertEqual(schedule['task'], 'apps.prayers.tasks.remind_about_waiting_prayers')

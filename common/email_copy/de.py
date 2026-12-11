@@ -86,6 +86,6 @@ PRAYER = {
     'ecoach_computer': 'Am Computer:',
     'help': 'Wenn du mit jemandem reden möchtest, findest du hier die kostenlosen Hilfetelefone in deinem Land:',
     'received_subject': 'Dein Gebetsanliegen ist angekommen',
-    'received': 'Dein Gebetsanliegen ist bei uns angekommen, und ein Hope Carrier wird für dich beten. Danke, dass du es uns anvertraut hast.',
+    'received': 'Dein Gebetsanliegen ist bei uns angekommen, und ein Hope Carrier wird innerhalb von {hours} Stunden für dich beten. Danke, dass du es uns anvertraut hast.',
     'sign_off': 'HopeBegins',
 }

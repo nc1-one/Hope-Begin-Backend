@@ -94,6 +94,7 @@ class PrayerSerializer(serializers.ModelSerializer):
 class AdminPrayerSerializer(serializers.ModelSerializer):
     responses = PrayerResponseSerializer(many=True, read_only=True)
     assigned_to_email = serializers.EmailField(source='assigned_to.email', read_only=True)
+    flagged_by_email = serializers.EmailField(source='flagged_by.email', read_only=True)
     
     # CamelCase fields for frontend compatibility
     isAnonymous = serializers.BooleanField(source='is_anonymous', required=False)
@@ -121,11 +122,18 @@ class AdminPrayerSerializer(serializers.ModelSerializer):
             # The page language they asked from, which the email back is
             # written in, and the country for its crisis line.
             'lang', 'country',
-            # Words about suicide or self-harm, flagged when it arrived.
-            'is_urgent',
+            # Words about suicide or self-harm, flagged when it arrived, or
+            # its Hope Carrier tapped Tell a leader (flagged_by, flagged_at).
+            'is_urgent', 'flagged_by', 'flagged_by_email', 'flagged_at',
+            # When it was given to its carrier, started and prayed for, and
+            # when the reminders for waiting requests went.
+            'assigned_at', 'started_at', 'completed_at',
+            'carrier_reminded_at', 'team_reminded_at',
         )
         read_only_fields = (
             'id', 'created_at', 'updated_at', 'responses', 'lang', 'country', 'is_urgent',
+            'flagged_by', 'flagged_at', 'assigned_at', 'started_at', 'completed_at',
+            'carrier_reminded_at', 'team_reminded_at',
         )
 
 
@@ -150,6 +158,8 @@ class CarrierPrayerSerializer(serializers.ModelSerializer):
             'isAnonymous', 'shareFirstName', 'wantsFollowUp',
             'status', 'lang', 'is_urgent', 'created_at', 'updated_at', 'responses',
             'organization_name',
+            # When a leader was told about it (Tell a leader).
+            'flagged_at',
         )
         read_only_fields = fields
 

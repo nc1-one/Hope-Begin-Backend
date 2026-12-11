@@ -1,9 +1,11 @@
 import re
+from statistics import median
 from zoneinfo import ZoneInfo
 
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import permissions
+from django.conf import settings
 from django.db.models import Count, F, Q, Sum
 from django.utils import timezone
 from datetime import datetime, timedelta
@@ -36,6 +38,36 @@ def by_language(queryset):
         counts[row['lang']] = counts.get(row['lang'], 0) + row['count']
     counts['before'] = queryset.filter(created_at__lt=LANGUAGES_RECORDED_FROM).count()
     return counts
+
+
+def prayer_follow_through(prayers):
+    """
+    How soon requests are prayed for, against the hours the email promises
+    (settings.PRAYER_PROMISE_HOURS). Not tied to the dates picked: the last
+    30 days, and what is waiting right now. Requests have been timed since
+    the completed_at field came, in December 2026.
+    """
+    now = timezone.now()
+    since = now - timedelta(days=30)
+    promise = settings.PRAYER_PROMISE_HOURS
+    waits = [
+        (prayed - asked).total_seconds() / 3600
+        for asked, prayed in prayers.filter(completed_at__gte=since).values_list(
+            'created_at', 'completed_at'
+        )
+    ]
+    return {
+        "promise_hours": promise,
+        # From request to marked prayed, for requests prayed for in the last
+        # 30 days; None when there are none yet.
+        "median_hours_to_prayed": round(median(waits), 1) if waits else None,
+        "prayed_last_30_days": len(waits),
+        "waiting_past_promise": prayers.filter(
+            status__in=('NEW', 'ASSIGNED', 'ON_PROGRESS'),
+            created_at__lte=now - timedelta(hours=promise),
+        ).count(),
+        "urgent_last_30_days": prayers.filter(is_urgent=True, created_at__gte=since).count(),
+    }
 
 
 class AnalyticsView(APIView):
@@ -149,6 +181,8 @@ class AnalyticsView(APIView):
             },
             # Not tied to the dates: who gets Daily Hope today.
             "daily_hope_receiving": by_language(HopeJourney.objects.filter(is_active=True)),
+            # Not tied to the dates either; for the language picked.
+            "prayer_follow_through": prayer_follow_through(in_lang(Prayer.objects.all())),
             "languages_recorded_from": LANGUAGES_RECORDED_FROM.isoformat(),
             "lang": lang,
             "date_range": {

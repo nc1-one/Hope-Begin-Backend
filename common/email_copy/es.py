@@ -83,6 +83,6 @@ PRAYER = {
     'ecoach_computer': 'En una computadora:',
     'help': 'Si quieres hablar con alguien, aquí están las líneas gratuitas de tu país:',
     'received_subject': 'Recibimos tu petición de oración',
-    'received': 'Tu petición de oración nos llegó y un Hope Carrier va a orar por ti. Gracias por confiárnosla.',
+    'received': 'Tu petición de oración nos llegó y un Hope Carrier va a orar por ti en las próximas {hours} horas. Gracias por confiárnosla.',
     'sign_off': 'HopeBegins',
 }

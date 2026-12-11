@@ -75,6 +75,6 @@ PRAYER = {
     'ecoach_computer': '컴퓨터에서는:',
     'help': '누군가와 이야기하고 싶다면 내가 있는 나라의 무료 상담 전화를 찾아보세요:',
     'received_subject': '기도 제목이 잘 도착했어요',
-    'received': '보내 주신 기도 제목이 잘 도착했고, Hope Carrier가 기도해 드릴 거예요. 믿고 나눠 주셔서 고마워요.',
+    'received': '보내 주신 기도 제목이 잘 도착했고, {hours}시간 안에 Hope Carrier가 기도해 드릴 거예요. 믿고 나눠 주셔서 고마워요.',
     'sign_off': 'HopeBegins',
 }

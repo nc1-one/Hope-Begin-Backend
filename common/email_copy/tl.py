@@ -70,6 +70,6 @@ PRAYER = {
     'ecoach_computer': 'Sa computer:',
     'help': 'Kung gusto mo ng makakausap, ito ang mga libreng hotline sa bansa mo:',
     'received_subject': 'Natanggap namin ang prayer request mo',
-    'received': 'Natanggap namin ang prayer request mo, at ipagdarasal ka ng isang Hope Carrier. Salamat sa tiwala mo.',
+    'received': 'Natanggap namin ang prayer request mo, at ipagdarasal ka ng isang Hope Carrier sa loob ng {hours} oras. Salamat sa tiwala mo.',
     'sign_off': 'HopeBegins',
 }

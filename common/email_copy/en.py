@@ -83,6 +83,7 @@ PRAYER = {
     'help': 'If you want to talk to someone, here are the free lines in your country:',
     # The moment a request arrives, before anyone has prayed.
     'received_subject': 'We got your prayer request',
-    'received': 'Your prayer request reached us, and a Hope Carrier will pray for you. Thank you for trusting us with it.',
+    # {hours} is settings.PRAYER_PROMISE_HOURS.
+    'received': 'Your prayer request reached us, and a Hope Carrier will pray for you within {hours} hours. Thank you for trusting us with it.',
     'sign_off': 'HopeBegins',
 }

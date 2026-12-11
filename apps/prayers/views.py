@@ -1,4 +1,8 @@
+import logging
+
+from django.db import transaction
 from django.db.models import Count
+from django.utils import timezone
 from rest_framework import viewsets, permissions, status, filters
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -21,7 +25,11 @@ from apps.users.permissions import (
     is_admin_team,
     is_approved_carrier,
 )
-from apps.users.tasks import send_prayer_encouragement_email, send_assignment_notification_email
+from apps.users.tasks import (
+    send_assignment_notification_email,
+    send_prayer_encouragement_email,
+    send_urgent_prayer_alert,
+)
 
 from rest_framework.pagination import PageNumberPagination
 
@@ -31,6 +39,8 @@ class StandardResultsSetPagination(PageNumberPagination):
     max_page_size = 100
 
 from common.throttles import StrictPublicFormThrottle
+
+logger = logging.getLogger(__name__)
 
 class PrayerViewSet(viewsets.ModelViewSet):
     """
@@ -59,8 +69,11 @@ class PrayerViewSet(viewsets.ModelViewSet):
     ordering_fields = ['created_at', 'updated_at', 'is_urgent']
     ordering = ['-created_at']
 
-    # What a Hope Carrier may do: see their requests and pray for them.
-    CARRIER_ACTIONS = {'list', 'retrieve', 'mark_prayed', 'start_praying', 'carrier_dashboard'}
+    # What a Hope Carrier may do: see their requests, pray for them, and
+    # tell a leader when they are worried about someone.
+    CARRIER_ACTIONS = {
+        'list', 'retrieve', 'mark_prayed', 'start_praying', 'carrier_dashboard', 'tell_leader',
+    }
 
     def get_queryset(self):
         user = self.request.user
@@ -181,6 +194,38 @@ class PrayerViewSet(viewsets.ModelViewSet):
         prayer.save()
         response = Response(self.get_serializer(prayer).data)
         response.message = "Started praying."
+        return response
+
+    @action(detail=True, methods=['post'])
+    def tell_leader(self, request, pk=None):
+        """
+        The Hope Carrier praying for a request wants a leader to look at it:
+        it is marked urgent, and the admin team gets the same alert as for a
+        request with crisis words, which leaves out the request and who sent
+        it. Once per request; tapping again changes nothing.
+        """
+        prayer = self.get_object()
+        if prayer.assigned_to_id != request.user.pk:
+            return Response({"error": "You are not assigned to this prayer."}, status=status.HTTP_403_FORBIDDEN)
+        now = timezone.now()
+        # An update, not save(): only these fields change, and two taps at
+        # once still send one alert.
+        first = Prayer.objects.filter(pk=prayer.pk, flagged_at__isnull=True).update(
+            is_urgent=True, flagged_by=request.user, flagged_at=now, updated_at=now
+        )
+        prayer.refresh_from_db()
+        if first:
+            args = (prayer.lang, prayer.country, prayer.created_at.isoformat(), request.user.email)
+
+            def queue():
+                try:
+                    send_urgent_prayer_alert.delay(*args)
+                except Exception:
+                    logger.exception(f"Could not queue the Tell a leader alert for prayer {prayer.id}")
+
+            transaction.on_commit(queue)
+        response = Response(self.get_serializer(prayer).data)
+        response.message = "A leader has been told." if first else "A leader was already told."
         return response
 
 class PrayerResponseViewSet(viewsets.ModelViewSet):
