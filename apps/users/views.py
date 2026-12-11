@@ -12,6 +12,7 @@ from rest_framework import status, permissions, viewsets, pagination, filters
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.decorators import action
+from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
@@ -34,7 +35,8 @@ from .serializers import (
     AddStaffAdminSerializer,
     ForgotPasswordSerializer,
     ResetPasswordSerializer,
-    CarrierApplicationSerializer
+    CarrierApplicationSerializer,
+    token_payload,
 )
 from .permissions import (
     ADMIN_ROLES,
@@ -45,11 +47,222 @@ from .permissions import (
     is_superadmin,
 )
 from .tasks import send_admin_invite_email, send_approval_email, send_password_reset_email
+from . import two_step
+from .throttles import (
+    TOO_MANY_TRIES,
+    LoginRateThrottle,
+    client_ip,
+    forget_failures,
+    note_failure,
+    too_many_failures,
+)
 
 User = get_user_model()
 
+
+def _message(text, status_code, code=None):
+    """An answer whose message the sign-in pages show as it is."""
+    body = {'detail': text}
+    if code:
+        body['code'] = code
+    response = Response(body, status=status_code)
+    response.message = text
+    return response
+
+
+def _field(request, name):
+    """One field from the request body, or None (also when the body isn't an object)."""
+    data = request.data
+    return data.get(name) if hasattr(data, 'get') else None
+
+
+def _too_many_tries():
+    response = _message(TOO_MANY_TRIES, status.HTTP_429_TOO_MANY_REQUESTS, 'too_many_tries')
+    response['Retry-After'] = str(15 * 60)
+    return response
+
+
 class MyTokenObtainPairView(TokenObtainPairView):
+    """
+    Step one: email and password. For someone with two-step on, the answer is
+    a short-lived ticket for step two instead of tokens.
+    """
     serializer_class = MyTokenObtainPairSerializer
+    throttle_classes = (LoginRateThrottle,)
+
+    def post(self, request, *args, **kwargs):
+        ip = client_ip(request)
+        account = str(_field(request, 'email') or '').strip().lower()
+        if too_many_failures('login-ip', ip) or too_many_failures('login-account', account):
+            return _too_many_tries()
+        try:
+            response = super().post(request, *args, **kwargs)
+        except AuthenticationFailed:
+            note_failure('login-ip', ip)
+            note_failure('login-account', account)
+            raise
+        forget_failures('login-account', account)
+        return response
+
+
+class TwoStepLoginView(APIView):
+    """Step two: the ticket from step one plus a 6-digit or recovery code."""
+    permission_classes = (permissions.AllowAny,)
+    authentication_classes = ()
+    throttle_classes = (LoginRateThrottle,)
+
+    def post(self, request):
+        ip = client_ip(request)
+        if too_many_failures('two-step-ip', ip):
+            return _too_many_tries()
+
+        user = two_step.read_ticket(_field(request, 'ticket'), two_step.CODE)
+        if user is None or not two_step.has_two_step(user):
+            return _message(
+                "Your sign-in timed out. Please enter your password again.",
+                status.HTTP_401_UNAUTHORIZED, 'ticket_expired',
+            )
+
+        try:
+            method = two_step.verify(user, _field(request, 'code'))
+        except two_step.TwoStepLocked:
+            return _too_many_tries()
+        if not method:
+            note_failure('two-step-ip', ip)
+            return _message(
+                "That code didn't work. Check your authenticator app and try the newest code.",
+                status.HTTP_400_BAD_REQUEST, 'invalid_code',
+            )
+
+        data = token_payload(user)
+        if method == 'recovery':
+            data['recovery_codes_left'] = two_step.recovery_codes_left(two_step.confirmed_device(user))
+        response = Response(data)
+        response.message = "Signed in."
+        return response
+
+
+def _two_step_user(request, allow_ticket=False):
+    """
+    Who is setting up two-step: a signed-in admin, or (only when it is
+    required and not set up yet) someone holding the setup ticket from sign-in.
+    """
+    ticket = _field(request, 'ticket') if allow_ticket else None
+    if ticket:
+        user = two_step.read_ticket(ticket, two_step.SETUP)
+        if user is not None and not two_step.two_step_applies(user):
+            user = None
+        return user, True
+    if two_step.two_step_applies(request.user):
+        return request.user, False
+    return None, False
+
+
+def _status(user):
+    device = two_step.confirmed_device(user)
+    return {
+        'enabled': device is not None,
+        'enabled_at': device.confirmed_at if device else None,
+        'recovery_codes_left': two_step.recovery_codes_left(device) if device else 0,
+        'required': two_step.is_required(),
+    }
+
+
+class TwoStepStatusView(APIView):
+    """Whether two-step is on for the signed-in admin. Never the secret."""
+
+    def get(self, request):
+        if not two_step.two_step_applies(request.user):
+            return _message("Two-step sign-in is for the admin team.", status.HTTP_403_FORBIDDEN)
+        return Response(_status(request.user))
+
+
+class TwoStepSetupView(APIView):
+    """Start setup: a new secret and its otpauth:// link, shown this once."""
+    permission_classes = (permissions.AllowAny,)
+
+    def post(self, request):
+        user, by_ticket = _two_step_user(request, allow_ticket=True)
+        if user is None:
+            if by_ticket:
+                return _message(
+                    "Your sign-in timed out. Please enter your password again.",
+                    status.HTTP_401_UNAUTHORIZED, 'ticket_expired',
+                )
+            return _message("Two-step sign-in is for the admin team.", status.HTTP_403_FORBIDDEN)
+        try:
+            secret, uri = two_step.start_setup(user)
+        except two_step.TwoStepAlreadyOn:
+            return _message(
+                "Two-step sign-in is already on. Turn it off first to move it to a new phone.",
+                status.HTTP_400_BAD_REQUEST, 'already_on',
+            )
+        response = Response({
+            'secret': secret,
+            'otpauth_url': uri,
+            'issuer': two_step.ISSUER,
+            'account': user.email,
+        })
+        response.message = "Add this key to your authenticator app, then enter the code it shows."
+        return response
+
+
+class TwoStepConfirmView(APIView):
+    """Finish setup with the first code. Returns the recovery codes, once."""
+    permission_classes = (permissions.AllowAny,)
+
+    def post(self, request):
+        user, by_ticket = _two_step_user(request, allow_ticket=True)
+        if user is None:
+            if by_ticket:
+                return _message(
+                    "Your sign-in timed out. Please enter your password again.",
+                    status.HTTP_401_UNAUTHORIZED, 'ticket_expired',
+                )
+            return _message("Two-step sign-in is for the admin team.", status.HTTP_403_FORBIDDEN)
+        if two_step.has_two_step(user):
+            return _message("Two-step sign-in is already on.", status.HTTP_400_BAD_REQUEST, 'already_on')
+        try:
+            codes = two_step.confirm_setup(user, _field(request, 'code'))
+        except two_step.TwoStepLocked:
+            return _too_many_tries()
+        if codes is None:
+            return _message(
+                "That code didn't work. Check the key in your app and try the newest code.",
+                status.HTTP_400_BAD_REQUEST, 'invalid_code',
+            )
+
+        data = {'recovery_codes': codes, **_status(user)}
+        if by_ticket:
+            # Setup was the only thing the ticket allowed; now sign them in.
+            data.update(token_payload(user))
+        response = Response(data)
+        response.message = "Two-step sign-in is on."
+        return response
+
+
+class TwoStepDisableView(APIView):
+    """Turn two-step off for yourself, with a current code or a recovery code."""
+
+    def post(self, request):
+        user = request.user
+        if not two_step.two_step_applies(user):
+            return _message("Two-step sign-in is for the admin team.", status.HTTP_403_FORBIDDEN)
+        if not two_step.has_two_step(user):
+            return _message("Two-step sign-in is already off.", status.HTTP_400_BAD_REQUEST, 'already_off')
+        try:
+            method = two_step.verify(user, _field(request, 'code'))
+        except two_step.TwoStepLocked:
+            return _too_many_tries()
+        if not method:
+            return _message(
+                "That code didn't work. Check your authenticator app and try the newest code.",
+                status.HTTP_400_BAD_REQUEST, 'invalid_code',
+            )
+        two_step.turn_off(user)
+        response = Response(_status(user))
+        response.message = "Two-step sign-in is off."
+        return response
 
 class LogoutView(APIView):
     permission_classes = (permissions.IsAuthenticated,)
