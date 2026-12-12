@@ -95,6 +95,15 @@ class WarRoomCountTests(APITestCase):
         self.assertEqual(response.data['war_room_users'], 7)
 
 
+class ImpactTests(APITestCase):
+    def test_no_total_that_counts_people_twice(self):
+        response = self.client.get(reverse('impact-analytics'))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('lives_touched', response.data)
+        for key in ('subscribers', 'listeners', 'journeys', 'carriers', 'prayers', 'war_room_users'):
+            self.assertIn(key, response.data)
+
+
 class AnalyticsByLanguageTests(APITestCase):
     url = reverse('analytics-overview')
 

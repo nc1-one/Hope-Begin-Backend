@@ -10,7 +10,7 @@ from rest_framework.test import APITestCase
 
 from common.email_copy import LANGUAGES, copy_for, site_path
 from common.email_parts import crisis_text
-from common.helplines import COUNTRY_HELP, LANGUAGE_COUNTRY
+from common.helplines import LANGUAGE_COUNTRY, country_help
 
 from .models import PlanCheckIn
 from .tasks import manila_today, send_due_check_ins
@@ -69,7 +69,7 @@ class EmailCopyTests(SimpleTestCase):
         self.assertIn('0800 111 0 111', crisis_text('de', 'ZZ'))
         self.assertIn('1553', crisis_text('en', 'JP'))
         for lang in LANGUAGES:
-            line = COUNTRY_HELP[LANGUAGE_COUNTRY[lang]]
+            line = country_help()[LANGUAGE_COUNTRY[lang]]
             self.assertIn(line.emergency, crisis_text(lang))
 
     def test_site_paths(self):

@@ -208,9 +208,10 @@ class ImpactAnalyticsView(APIView):
         
         # Additional metrics for completeness
         prayers = Prayer.objects.count()
-        
-        lives_touched = subscribers + listeners + journeys + carriers
-        
+
+        # No "lives_touched" total: it added groups that overlap (one
+        # person can subscribe, listen and carry), so it counted people
+        # more than once. Each count stands on its own.
         # "war_room" before taps carried their page's language, then
         # "war_room__en", "war_room__ko" and so on.
         war_room_users = (
@@ -226,7 +227,6 @@ class ImpactAnalyticsView(APIView):
             "journeys": journeys,
             "carriers": carriers,
             "prayers": prayers,
-            "lives_touched": lives_touched,
             "war_room_users": war_room_users
         })
 
