@@ -1,0 +1,471 @@
+{
+  "checked": "2026-11-30",
+  "findAHelpline": "https://findahelpline.com",
+  "countries": {
+    "PH": {
+      "code": "PH",
+      "emergency": "911",
+      "lines": [
+        {
+          "name": "NCMH Crisis Hotline",
+          "number": "1553",
+          "tel": "1553",
+          "also": [
+            {
+              "number": "0917 899 8727",
+              "tel": "+639178998727",
+              "label": "Globe/TM"
+            },
+            {
+              "number": "0966 351 4518",
+              "tel": "+639663514518",
+              "label": "Globe/TM"
+            },
+            {
+              "number": "0919 057 1553",
+              "tel": "+639190571553",
+              "label": "Smart/TNT"
+            },
+            {
+              "number": "1800 1888 1553",
+              "tel": "180018881553"
+            }
+          ],
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://ncmh.gov.ph/contact-us/"
+        }
+      ]
+    },
+    "US": {
+      "code": "US",
+      "emergency": "911",
+      "lines": [
+        {
+          "name": "988 Suicide & Crisis Lifeline",
+          "number": "988",
+          "tel": "988",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "chat": "https://chat.988lifeline.org/",
+          "source": "https://988lifeline.org/"
+        }
+      ]
+    },
+    "CA": {
+      "code": "CA",
+      "emergency": "911",
+      "lines": [
+        {
+          "name": "9-8-8: Suicide Crisis Helpline",
+          "number": "988",
+          "tel": "988",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "chat": "sms:988",
+          "source": "https://988.ca/"
+        }
+      ]
+    },
+    "GB": {
+      "code": "GB",
+      "emergency": "999",
+      "lines": [
+        {
+          "name": "NHS 111, choose the mental health option",
+          "number": "111",
+          "tel": "111",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.nhs.uk/nhs-services/mental-health-services/where-to-get-urgent-help-for-mental-health/"
+        },
+        {
+          "name": "Samaritans",
+          "number": "116 123",
+          "tel": "116123",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.samaritans.org/how-we-can-help/contact-samaritan/"
+        },
+        {
+          "name": "Lifeline (Northern Ireland)",
+          "number": "0808 808 8000",
+          "tel": "+448088088000",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.nidirect.gov.uk/contacts/lifeline"
+        }
+      ]
+    },
+    "IE": {
+      "code": "IE",
+      "emergency": "112",
+      "lines": [
+        {
+          "name": "Samaritans",
+          "number": "116 123",
+          "tel": "116123",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www2.hse.ie/mental-health/services-support/suicide/"
+        },
+        {
+          "name": "Pieta 24-Hour Crisis Helpline",
+          "number": "1800 247 247",
+          "tel": "1800247247",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.pieta.ie/"
+        }
+      ]
+    },
+    "AU": {
+      "code": "AU",
+      "emergency": "000",
+      "lines": [
+        {
+          "name": "Lifeline",
+          "number": "13 11 14",
+          "tel": "131114",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "chat": "https://www.lifeline.org.au/crisis-chat/",
+          "source": "https://www.healthdirect.gov.au/mental-health-helplines"
+        }
+      ]
+    },
+    "NZ": {
+      "code": "NZ",
+      "emergency": "111",
+      "lines": [
+        {
+          "name": "1737 Need to talk?",
+          "number": "1737",
+          "tel": "1737",
+          "also": [
+            {
+              "number": "0800 1737 1737",
+              "tel": "+6480017371737"
+            }
+          ],
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "chat": "sms:1737",
+          "source": "https://www.healthnz.govt.nz/health-topics/mental-health/where-to-get-help"
+        },
+        {
+          "name": "Depression Helpline",
+          "number": "0800 111 757",
+          "tel": "+64800111757",
+          "allDay": true,
+          "kind": "listening",
+          "free": true,
+          "chat": "sms:4202",
+          "source": "https://depression.org.nz/get-help/"
+        }
+      ]
+    },
+    "SG": {
+      "code": "SG",
+      "emergency": "995",
+      "lines": [
+        {
+          "name": "Samaritans of Singapore (SOS)",
+          "number": "1767",
+          "tel": "1767",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "chat": "https://wa.me/6591511767",
+          "source": "https://www.moh.gov.sg/seeking-healthcare/find-a-facility-or-service/mental-health-services/"
+        },
+        {
+          "name": "national mindline 1771",
+          "number": "1771",
+          "tel": "1771",
+          "allDay": true,
+          "kind": "listening",
+          "free": false,
+          "chat": "https://wa.me/6566691771",
+          "source": "https://www.moh.gov.sg/newsroom/national-mindline-1771-to-provide--round-the-clock-support-for-mental-health/"
+        }
+      ]
+    },
+    "FR": {
+      "code": "FR",
+      "emergency": "112",
+      "lines": [
+        {
+          "name": "Numéro national de prévention du suicide",
+          "number": "3114",
+          "tel": "3114",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.sante.fr/le-numero-national-de-prevention-du-suicide-0"
+        }
+      ]
+    },
+    "BE": {
+      "code": "BE",
+      "emergency": "112",
+      "lines": [
+        {
+          "name": "Centre de Prévention du Suicide",
+          "number": "0800 32 123",
+          "tel": "+3280032123",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://centredecrise.be/fr/que-pouvez-vous-faire/prenez-soin-de-vous/lignes-decoute"
+        },
+        {
+          "name": "Zelfmoordlijn 1813 (in Dutch)",
+          "number": "1813",
+          "tel": "1813",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "chat": "https://www.zelfmoord1813.be/chat",
+          "source": "https://www.vlaanderen.be/psychische-gezondheid"
+        },
+        {
+          "name": "Télé-Accueil",
+          "number": "107",
+          "tel": "107",
+          "allDay": true,
+          "kind": "listening",
+          "free": true,
+          "chat": "https://tele-accueil.be/quelquun-a-qui-parler#parler-chat",
+          "source": "https://tele-accueil.be/quelquun-a-qui-parler"
+        }
+      ]
+    },
+    "CH": {
+      "code": "CH",
+      "emergency": "144",
+      "lines": [
+        {
+          "name": "La Main Tendue / Die Dargebotene Hand",
+          "number": "143",
+          "tel": "143",
+          "allDay": true,
+          "kind": "crisis",
+          "free": false,
+          "chat": "https://www.143.ch/fr/chat-suisse-romandie/",
+          "source": "https://www.bag.admin.ch/de/suizidpraevention"
+        }
+      ]
+    },
+    "LU": {
+      "code": "LU",
+      "emergency": "112",
+      "lines": [
+        {
+          "name": "SOS Détresse",
+          "number": "45 45 45",
+          "tel": "+352454545",
+          "allDay": false,
+          "hours": "Every day, 11:00 to 23:00 (Fri and Sat until 3:00)",
+          "kind": "crisis",
+          "free": false,
+          "source": "https://www.prevention-suicide.lu/en/i-need-help/i-am-thinking-of-suicide/"
+        }
+      ]
+    },
+    "DE": {
+      "code": "DE",
+      "emergency": "112",
+      "lines": [
+        {
+          "name": "TelefonSeelsorge",
+          "number": "0800 111 0 111",
+          "tel": "+498001110111",
+          "also": [
+            {
+              "number": "0800 111 0 222",
+              "tel": "+498001110222"
+            },
+            {
+              "number": "116 123",
+              "tel": "116123"
+            }
+          ],
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "chat": "https://www.telefonseelsorge.de/chat/",
+          "source": "https://www.bundesregierung.de/breg-de/aktuelles/hilfs-und-krisentelefone-2009712"
+        }
+      ]
+    },
+    "AT": {
+      "code": "AT",
+      "emergency": "144",
+      "lines": [
+        {
+          "name": "Telefonseelsorge, Notruf 142",
+          "number": "142",
+          "tel": "142",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "chat": "https://chat.onlineberatung-telefonseelsorge.at/hc/de/p/chat",
+          "source": "https://www.gesundheit.gv.at/leben/suizidpraevention/betroffene/krisentelefonnummern"
+        },
+        {
+          "name": "Ö3-Kummernummer",
+          "number": "116 123",
+          "tel": "116123",
+          "allDay": false,
+          "hours": "Every day, 16:00 to 24:00",
+          "kind": "listening",
+          "free": true,
+          "source": "https://www.roteskreuz.at/wien/ich-brauche-hilfe/telefonische-beratung"
+        }
+      ]
+    },
+    "MX": {
+      "code": "MX",
+      "emergency": "911",
+      "lines": [
+        {
+          "name": "Línea de la Vida",
+          "number": "800 911 2000",
+          "tel": "+528009112000",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.gob.mx/conasama/articulos/linea-de-la-vida-800-911-2000"
+        }
+      ]
+    },
+    "CO": {
+      "code": "CO",
+      "emergency": "123",
+      "lines": [
+        {
+          "name": "Línea Nacional de Teleorientación en Salud Mental",
+          "number": "106",
+          "tel": "106",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.minsalud.gov.co/sites/rid/Lists/BibliotecaDigital/RIDE/VS/PP/ET/directorio-salud-mental-prevencion-suicidio-minsalud.pdf"
+        }
+      ]
+    },
+    "AR": {
+      "code": "AR",
+      "emergency": "911",
+      "lines": [
+        {
+          "name": "Línea Nacional de Orientación y Apoyo en la Urgencia de Salud Mental",
+          "number": "0800 999 0091",
+          "tel": "08009990091",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.argentina.gob.ar/dispositivo-0800"
+        }
+      ]
+    },
+    "CL": {
+      "code": "CL",
+      "emergency": "131",
+      "lines": [
+        {
+          "name": "Línea de Prevención del Suicidio *4141",
+          "number": "*4141",
+          "tel": "*4141",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.minsal.cl/linea-de-atencion-4141-no-estas-solo-no-estas-sola/"
+        }
+      ]
+    },
+    "PE": {
+      "code": "PE",
+      "emergency": "106",
+      "lines": [
+        {
+          "name": "Línea 113 Salud, opción 5 (salud mental)",
+          "number": "113",
+          "tel": "113",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.gob.pe/555-linea-113-salud-recibir-orientacion-e-informacion-en-salud"
+        }
+      ]
+    },
+    "EC": {
+      "code": "EC",
+      "emergency": "911",
+      "lines": [
+        {
+          "name": "Línea 171, opción 6 (salud mental)",
+          "number": "171",
+          "tel": "171",
+          "allDay": false,
+          "hours": "Every day, 7:00 to 20:00",
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.salud.gob.ec/a-traves-de-la-linea-171-msp-ofrece-atencion-en-salud-mental/"
+        }
+      ]
+    },
+    "ES": {
+      "code": "ES",
+      "emergency": "112",
+      "lines": [
+        {
+          "name": "024. Línea de atención a la conducta suicida",
+          "number": "024",
+          "tel": "024",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "chat": "https://www2.cruzroja.es/web/cruzroja/chat-linea024",
+          "source": "https://www.sanidad.gob.es/linea024/home.htm"
+        }
+      ]
+    },
+    "KR": {
+      "code": "KR",
+      "emergency": "119",
+      "lines": [
+        {
+          "name": "자살예방상담전화",
+          "number": "109",
+          "tel": "109",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "chat": "https://www.129.go.kr/etc/madlan",
+          "source": "https://www.129.go.kr/109"
+        },
+        {
+          "name": "정신건강 위기상담전화",
+          "number": "1577-0199",
+          "tel": "15770199",
+          "allDay": true,
+          "kind": "crisis",
+          "free": false,
+          "source": "https://www.mohw.go.kr/menu.es?mid=a10706040100"
+        }
+      ]
+    }
+  }
+}

@@ -1,18 +1,54 @@
 """
-The crisis line for each country the site covers, for emails. A copy of
-the first lines per country in the site's src/lib/helplines.ts, where each
-country leads with the national crisis line its government or health
-service names, and each number is checked against the ministry's or the
-service's own page. Change both together.
+The crisis line for each country the site covers, for emails.
+
+The site keeps the lines, in src/lib/helplines.ts, and publishes them at
+https://hopebegins.today/helplines.json. Each country leads with the
+national crisis line its government or health service names, and each
+number is checked against the ministry's or the service's own page. This
+module never keeps its own list:
+
+- Every 6 hours a Celery task (refresh_helplines) reads the site's file,
+  checks its shape, and keeps it in Redis as the last good copy.
+- Emails use that copy. If Redis has none (a fresh server, or Redis is
+  down), they use common/helplines.json, a copy of the site's file that
+  `python manage.py refresh_helplines --snapshot` rewrites. Never edit it by
+  hand; change the site's helplines.ts.
+
+An email shows each country's first line and, if there is one, its second,
+each with its own number and, where the site lists one, its first other
+number (the Philippines' 0917 number, for example).
 
 Anyone elsewhere gets the line of their page language's usual country
 (LANGUAGE_COUNTRY), as on the site.
 """
 
+import json
+import logging
+import time
+import urllib.request
 from dataclasses import dataclass
+from pathlib import Path
 
-HELPLINES_CHECKED = '2026-11-30'
+from celery import shared_task
+from django.conf import settings
+
+logger = logging.getLogger(__name__)
+
 FIND_A_HELPLINE = 'https://findahelpline.com'
+SNAPSHOT = Path(__file__).with_name('helplines.json')
+REDIS_KEY = 'hopebegins:helplines'
+# How long a process keeps what it read before asking Redis again.
+MEMORY_SECONDS = 10 * 60
+
+# Whose line to show when the visitor's phone didn't say where it is.
+LANGUAGE_COUNTRY = {
+    'en': 'PH',
+    'tl': 'PH',
+    'fr': 'FR',
+    'de': 'DE',
+    'es': 'MX',
+    'ko': 'KR',
+}
 
 
 @dataclass(frozen=True)
@@ -36,161 +72,73 @@ class CountryHelp:
     second: Line | None = None
 
 
-COUNTRY_HELP = {
-    "PH": CountryHelp(
-        emergency="911",
-        name="NCMH Crisis Hotline",
-        numbers=(("1553", "1553"), ("0917 899 8727", "+639178998727"),),
-        all_day=True,
-    ),
-    "US": CountryHelp(
-        emergency="911",
-        name="988 Suicide & Crisis Lifeline",
-        numbers=(("988", "988"),),
-        all_day=True,
-    ),
-    "CA": CountryHelp(
-        emergency="911",
-        name="9-8-8: Suicide Crisis Helpline",
-        numbers=(("988", "988"),),
-        all_day=True,
-    ),
-    # NHS 111's mental health option in England, Scotland and Wales;
-    # Samaritans covers all of the UK, Northern Ireland too.
-    "GB": CountryHelp(
-        emergency="999",
-        name="NHS 111, choose the mental health option",
-        numbers=(("111", "111"),),
-        all_day=True,
-        second=Line("Samaritans", (("116 123", "116123"),), True),
-    ),
-    # In the HSE's order. Irish 1800 numbers only work dialled in Ireland.
-    "IE": CountryHelp(
-        emergency="112",
-        name="Samaritans",
-        numbers=(("116 123", "116123"),),
-        all_day=True,
-        second=Line("Pieta 24-Hour Crisis Helpline", (("1800 247 247", "1800247247"),), True),
-    ),
-    "AU": CountryHelp(
-        emergency="000",
-        name="Lifeline",
-        numbers=(("13 11 14", "131114"),),
-        all_day=True,
-    ),
-    "NZ": CountryHelp(
-        emergency="111",
-        name="1737 Need to talk?",
-        numbers=(("1737", "1737"),),
-        all_day=True,
-        second=Line("Depression Helpline", (("0800 111 757", "+64800111757"),), True),
-    ),
-    "SG": CountryHelp(
-        emergency="995",
-        name="Samaritans of Singapore (SOS)",
-        numbers=(("1767", "1767"),),
-        all_day=True,
-        second=Line("national mindline 1771", (("1771", "1771"),), True),
-    ),
-    "FR": CountryHelp(
-        emergency="112",
-        name="Numéro national de prévention du suicide",
-        numbers=(("3114", "3114"),),
-        all_day=True,
-    ),
-    "BE": CountryHelp(
-        emergency="112",
-        name="Centre de Prévention du Suicide",
-        numbers=(("0800 32 123", "+3280032123"),),
-        all_day=True,
-        second=Line("Zelfmoordlijn 1813 (in Dutch)", (("1813", "1813"),), True),
-    ),
-    "CH": CountryHelp(
-        emergency="144",
-        name="La Main Tendue / Die Dargebotene Hand",
-        numbers=(("143", "143"),),
-        all_day=True,
-    ),
-    "LU": CountryHelp(
-        emergency="112",
-        name="SOS Détresse",
-        numbers=(("45 45 45", "+352454545"),),
-        all_day=False,
-    ),
-    "DE": CountryHelp(
-        emergency="112",
-        name="TelefonSeelsorge",
-        numbers=(("0800 111 0 111", "+498001110111"), ("0800 111 0 222", "+498001110222"),),
-        all_day=True,
-    ),
-    "AT": CountryHelp(
-        emergency="144",
-        name="Telefonseelsorge, Notruf 142",
-        numbers=(("142", "142"),),
-        all_day=True,
-        second=Line("Ö3-Kummernummer", (("116 123", "116123"),), False),
-    ),
-    "MX": CountryHelp(
-        emergency="911",
-        name="Línea de la Vida",
-        numbers=(("800 911 2000", "+528009112000"),),
-        all_day=True,
-    ),
-    "CO": CountryHelp(
-        emergency="123",
-        name="Línea Nacional de Teleorientación en Salud Mental",
-        numbers=(("106", "106"),),
-        all_day=True,
-    ),
-    "AR": CountryHelp(
-        emergency="911",
-        name="Línea Nacional de Orientación y Apoyo en la Urgencia de Salud Mental",
-        # Argentine 0800 numbers often don't connect in +54 form.
-        numbers=(("0800 999 0091", "08009990091"),),
-        all_day=True,
-    ),
-    "CL": CountryHelp(
-        emergency="131",
-        name="Línea de Prevención del Suicidio *4141",
-        numbers=(("*4141", "*4141"),),
-        all_day=True,
-    ),
-    "PE": CountryHelp(
-        emergency="106",
-        name="Línea 113 Salud, opción 5 (salud mental)",
-        numbers=(("113", "113"),),
-        all_day=True,
-    ),
-    "EC": CountryHelp(
-        emergency="911",
-        name="Línea 171, opción 6 (salud mental)",
-        numbers=(("171", "171"),),
-        all_day=False,
-    ),
-    "ES": CountryHelp(
-        emergency="112",
-        name="024. Línea de atención a la conducta suicida",
-        numbers=(("024", "024"),),
-        all_day=True,
-    ),
-    "KR": CountryHelp(
-        emergency="119",
-        name="자살예방상담전화",
-        numbers=(("109", "109"),),
-        all_day=True,
-        second=Line("정신건강 위기상담전화", (("1577-0199", "15770199"),), True),
-    ),
-}
+def _numbers(line):
+    others = line.get('also') or []
+    return ((line['number'], line['tel']),) + tuple((o['number'], o['tel']) for o in others[:1])
 
-# Whose line to show when the visitor's phone didn't say where it is.
-LANGUAGE_COUNTRY = {
-    'en': 'PH',
-    'tl': 'PH',
-    'fr': 'FR',
-    'de': 'DE',
-    'es': 'MX',
-    'ko': 'KR',
-}
+
+def parse(data):
+    """
+    The site's /helplines.json as {country code: CountryHelp}. Raises
+    ValueError if anything an email needs is missing, so a broken file is
+    never used.
+    """
+    try:
+        help_by_country = {}
+        for code, country in data['countries'].items():
+            first, *rest = country['lines']
+            second = None
+            if rest:
+                other = rest[0]
+                second = Line(str(other['name']), _numbers(other), bool(other['allDay']))
+            help_by_country[code.upper()] = CountryHelp(
+                emergency=str(country['emergency']),
+                name=str(first['name']),
+                numbers=_numbers(first),
+                all_day=bool(first['allDay']),
+                second=second,
+            )
+    except (KeyError, TypeError, ValueError, AttributeError) as error:
+        raise ValueError(f'helplines.json is not in the expected shape: {error!r}') from error
+    missing = set(LANGUAGE_COUNTRY.values()) - set(help_by_country)
+    if missing:
+        raise ValueError(f'helplines.json has no line for {sorted(missing)}')
+    return help_by_country
+
+
+def _redis():
+    url = getattr(settings, 'CELERY_BROKER_URL', '') or ''
+    if not url.startswith(('redis://', 'rediss://')):
+        return None
+    import redis
+
+    return redis.Redis.from_url(url, socket_timeout=1, socket_connect_timeout=1)
+
+
+def _from_redis():
+    try:
+        client = _redis()
+        raw = client.get(REDIS_KEY) if client else None
+        return parse(json.loads(raw)) if raw else None
+    except Exception:  # Redis down or a bad copy: fall back, never fail an email.
+        logger.warning('Could not read the crisis lines from Redis; using the bundled copy.', exc_info=True)
+        return None
+
+
+def _from_snapshot():
+    return parse(json.loads(SNAPSHOT.read_text(encoding='utf-8')))
+
+
+_memory = {'help': None, 'at': 0.0}
+
+
+def country_help():
+    """The crisis lines by country: the site's, as last read, or the bundled copy."""
+    now = time.monotonic()
+    if _memory['help'] is None or now - _memory['at'] > MEMORY_SECONDS:
+        _memory['help'] = _from_redis() or _from_snapshot()
+        _memory['at'] = now
+    return _memory['help']
 
 
 def help_for(country, lang):
@@ -201,4 +149,32 @@ def help_for(country, lang):
     names a line. A Korean reader in Manila gets the Philippines' line, an
     English reader in Seoul gets Korea's.
     """
-    return COUNTRY_HELP.get((country or '').upper()) or COUNTRY_HELP[LANGUAGE_COUNTRY.get(lang, 'PH')]
+    lines = country_help()
+    return lines.get((country or '').upper()) or lines[LANGUAGE_COUNTRY.get(lang, 'PH')]
+
+
+def fetch_from_site():
+    """The site's /helplines.json, read and checked. Raises if it can't be used."""
+    request = urllib.request.Request(settings.HELPLINES_URL, headers={'User-Agent': 'HopeBegins-backend'})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        raw = response.read()
+    data = json.loads(raw)
+    parse(data)
+    return data
+
+
+@shared_task(ignore_result=True)
+def refresh_helplines():
+    """Keep the site's crisis lines in Redis for every process's emails."""
+    if not settings.HELPLINES_URL:
+        return
+    try:
+        data = fetch_from_site()
+    except Exception:
+        # The last good copy stays in Redis; the next run tries again.
+        logger.warning('Could not read the crisis lines from %s.', settings.HELPLINES_URL, exc_info=True)
+        return
+    client = _redis()
+    if client:
+        client.set(REDIS_KEY, json.dumps(data, ensure_ascii=False))
+    _memory['help'] = None

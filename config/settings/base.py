@@ -255,7 +255,11 @@ STRIPE_WEBHOOK_SECRET = env('STRIPE_WEBHOOK_SECRET')
 DATA_RETENTION_MONTHS = 12
 
 # Task modules outside the apps, which autodiscover_tasks doesn't find.
-CELERY_IMPORTS = ('common.retention',)
+CELERY_IMPORTS = ('common.retention', 'common.helplines')
+
+# The site's crisis lines, read for emails (common/helplines.py). Empty
+# turns the reading off; emails then use the bundled copy.
+HELPLINES_URL = env('HELPLINES_URL', default='https://hopebegins.today/helplines.json')
 
 from celery.schedules import crontab
 
@@ -274,6 +278,12 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'apps.action_plans.tasks.send_due_check_ins',
         # 00:05 UTC is 8:05 AM in Manila.
         'schedule': crontab(hour=0, minute=5),
+    },
+    'refresh-crisis-lines': {
+        'task': 'common.helplines.refresh_helplines',
+        # Every 6 hours, at 10 past, so a change on the site reaches the
+        # emails the same day.
+        'schedule': crontab(hour='*/6', minute=10),
     },
     'remind-about-waiting-prayers': {
         'task': 'apps.prayers.tasks.remind_about_waiting_prayers',
