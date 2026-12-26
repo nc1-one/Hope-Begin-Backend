@@ -18,8 +18,10 @@ An email shows each country's first line and, if there is one, its second,
 each with its own number and, where the site lists one, its first other
 number (the Philippines' 0917 number, for example).
 
-Anyone elsewhere gets the line of their page language's usual country
-(LANGUAGE_COUNTRY), as on the site.
+As on the site, a visitor in a country without lines here gets Find A
+Helpline: another country's number is no use there. Only when their phone
+didn't say where it is do they get the line of their page language's usual
+country (LANGUAGE_COUNTRY).
 """
 
 import json
@@ -39,6 +41,13 @@ SNAPSHOT = Path(__file__).with_name('helplines.json')
 REDIS_KEY = 'hopebegins:helplines'
 # How long a process keeps what it read before asking Redis again.
 MEMORY_SECONDS = 10 * 60
+
+# What the site sends for a phone in a country it has no lines for (ELSEWHERE
+# in its src/lib/detectLocale.ts).
+ELSEWHERE = 'ZZ'
+
+# For the team's emails, when there is no country code to show.
+NO_COUNTRY = {'': 'not known', ELSEWHERE: 'not on our crisis line list'}
 
 # Whose line to show when the visitor's phone didn't say where it is.
 LANGUAGE_COUNTRY = {
@@ -143,14 +152,18 @@ def country_help():
 
 def help_for(country, lang):
     """
-    The line for where the visitor is: the country code from their phone,
-    when the site has lines for it. Otherwise (no code, or a country the site
-    has no lines for), the page language's usual country, so every email
-    names a line. A Korean reader in Manila gets the Philippines' line, an
-    English reader in Seoul gets Korea's.
+    The line for where the visitor is, by the country code from their phone.
+    A Korean reader in Manila gets the Philippines' line, an English reader
+    in Seoul gets Korea's.
+
+    None when that country has no lines here (the site sends "ZZ" for
+    those): the email then points to Find A Helpline. Without a code, the
+    line of the page language's usual country.
     """
     lines = country_help()
-    return lines.get((country or '').upper()) or lines[LANGUAGE_COUNTRY.get(lang, 'PH')]
+    if country:
+        return lines.get(country.upper())
+    return lines[LANGUAGE_COUNTRY.get(lang, 'PH')]
 
 
 def fetch_from_site():

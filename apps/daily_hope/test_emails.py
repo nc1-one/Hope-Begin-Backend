@@ -9,6 +9,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from common.email_copy import LANGUAGES, copy_for
+from common.email_parts import crisis_text
 
 from .journey import FIELDS, LAST_DAY, day_in
 from .models import EmailTemplate, HopeJourney
@@ -65,6 +66,14 @@ class DailyHopeEmailTests(TestCase):
         subscriber = self.subscriber(lang='de', country='AT')
         _, text, _ = build_day_email(subscriber, 3)
         self.assertIn('142', text)
+
+    def test_a_country_without_lines_gets_find_a_helpline(self):
+        for lang in LANGUAGES:
+            with self.subTest(lang=lang):
+                _, text, html = build_day_email(self.subscriber(lang=lang, country='ZZ'), 3)
+                self.assertIn(crisis_text(lang, 'ZZ'), text)
+                self.assertIn('href="https://findahelpline.com"', html)
+                self.assertNotIn('tel:', html)
 
     def test_last_day_finishes(self):
         subscriber = self.subscriber(lang='ko', current_day=LAST_DAY)

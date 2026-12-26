@@ -1,10 +1,12 @@
 import copy
 import json
+import re
 from unittest import mock
 
 from django.test import SimpleTestCase, override_settings
 
 from common import helplines
+from common.email_copy import LANGUAGES, copy_for
 from common.email_parts import crisis_html, crisis_text
 
 
@@ -46,7 +48,7 @@ class HelplinesTests(SimpleTestCase):
         lines = helplines.parse(snapshot())
         for lang, country in helplines.LANGUAGE_COUNTRY.items():
             self.assertIn(country, lines, lang)
-        self.assertEqual(len(lines), 22)
+        self.assertEqual(len(lines), 24)
 
     def test_emails_show_the_same_lines_as_before(self):
         # What the hand-kept copy said on 12 December 2026, for the
@@ -63,11 +65,34 @@ class HelplinesTests(SimpleTestCase):
         gb = helplines.help_for('GB', 'en')
         self.assertEqual(gb.second.name, 'Samaritans')
 
-    def test_falls_back_to_the_page_language_country(self):
-        self.assertEqual(helplines.help_for('JP', 'ko').name, helplines.help_for('KR', 'ko').name)
-        self.assertEqual(helplines.help_for(None, 'es').emergency, helplines.help_for('MX', 'es').emergency)
-        self.assertIn('1553', crisis_text('en', 'JP'))
-        self.assertIn('tel:1553', crisis_html('tl'))
+    def test_no_country_code_uses_the_page_language_country(self):
+        for blank in (None, ''):
+            self.assertEqual(helplines.help_for(blank, 'es').emergency, helplines.help_for('MX', 'es').emergency)
+            self.assertIn('1553', crisis_text('en', blank))
+            self.assertIn('tel:1553', crisis_html('tl', blank))
+
+    def test_a_country_without_lines_gets_find_a_helpline_in_every_language(self):
+        # "ZZ" is what the site sends; a real code without lines is the same.
+        for code in (helplines.ELSEWHERE, 'zz', 'AE', 'SA'):
+            for lang in LANGUAGES:
+                with self.subTest(lang=lang, code=code):
+                    self.assertIsNone(helplines.help_for(code, lang))
+                    text, html = crisis_text(lang, code), crisis_html(lang, code)
+                    for body in (text, html):
+                        self.assertIn(helplines.FIND_A_HELPLINE, body)
+                    c = copy_for(lang).PLAN
+                    self.assertIn(c['crisis_title'], text)
+                    self.assertIn(c['crisis_nowhere_danger'], text)
+                    # No other country's number, to read or to tap.
+                    self.assertNotIn('tel:', html)
+                    self.assertIsNone(re.search(r'\d', text), text)
+
+    def test_hong_kong_and_japan(self):
+        self.assertIn('18111', crisis_text('en', 'HK'))
+        self.assertIn('call 999', crisis_text('en', 'HK'))
+        self.assertIn('0120-279-338', crisis_text('tl', 'JP'))
+        self.assertIn('tel:0120279338', crisis_html('en', 'JP'))
+        self.assertIn('call 119', crisis_text('en', 'JP'))
 
     def test_broken_files_are_refused(self):
         data = snapshot()

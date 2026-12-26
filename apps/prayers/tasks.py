@@ -18,6 +18,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.users.tasks import URGENT_LANGUAGE_NAMES, admin_team_emails
+from common.helplines import NO_COUNTRY
 from common.utils import send_notification_email
 
 from .models import Prayer
@@ -196,10 +197,11 @@ def waiting_line(prayer, now):
         where = f"{carrier} started praying"
     else:
         where = f"assigned to {carrier}, not started"
+    country = prayer.country
     parts = [
         f"Waited {hours(hours_waiting(prayer, now))}",
         URGENT_LANGUAGE_NAMES.get(prayer.lang, prayer.lang),
-        prayer.country or "country not known",
+        f"country {NO_COUNTRY[country]}" if country in NO_COUNTRY else country,
         where,
     ]
     if prayer.is_urgent:

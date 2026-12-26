@@ -10,6 +10,7 @@ from django.core.mail import EmailMultiAlternatives
 
 from common.email_copy import colon, copy_for, site_path
 from common.email_parts import button_html, page_html
+from common.helplines import NO_COUNTRY, help_for
 from common.utils import get_site_url, send_notification_email
 import logging
 
@@ -158,15 +159,20 @@ def send_urgent_prayer_alert(lang, country, created_at, flagged_by=None):
         )
     else:
         why = "A prayer request just came in with words about suicide or self-harm.\n\n"
+        emailed = (
+            "They were emailed their country's crisis line."
+            if help_for(country, lang)
+            else "They were emailed findahelpline.com, to find a crisis line where they are."
+        )
         ask = (
-            "They were emailed their country's crisis line. Please read the request "
+            f"{emailed} Please read the request "
             "in the admin panel soon and assign it to a Hope Carrier."
         )
     message = (
         "Hi,\n\n"
         f"{why}"
         f"Language: {URGENT_LANGUAGE_NAMES.get(lang, lang)}\n"
-        f"Country: {country or 'not known'}\n"
+        f"Country: {NO_COUNTRY.get(country, country)}\n"
         f"Sent: {utc:%d %b %Y, %H:%M} UTC ({manila:%H:%M} in Manila)\n\n"
         f"{ask}\n\n"
         "For their privacy, this email leaves out the request and who sent it."
