@@ -286,6 +286,12 @@ class NewPrayerRequestTests(APITestCase):
         self.assertNotIn('Priez pour ma sœur.', message)
         self.assertTrue(message.endswith('HopeBegins'))
 
+    def test_the_received_email_where_the_site_has_no_line(self, alert, received):
+        self.post(lang='en', country='zz')
+        message = received.delay.call_args.args[2]
+        self.assertIn('Find a free crisis line where you are: https://findahelpline.com.', message)
+        self.assertNotIn('1553', message)
+
     def test_the_english_received_email(self, alert, received):
         self.post()
         to_email, subject, message, lang = received.delay.call_args.args
@@ -370,6 +376,22 @@ class UrgentAlertEmailTests(TestCase):
                     self.assertNotIn(private, body)
             self.assertNotIn('—', message.body)
             self.assertNotIn('!', message.body)
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_alert_says_what_someone_without_a_listed_line_was_sent(self):
+        from apps.users.tasks import send_urgent_prayer_alert
+
+        sent_at = '2026-12-26T01:00:00+00:00'
+        send_urgent_prayer_alert('en', 'ZZ', sent_at)
+        body = mail.outbox[0].body
+        self.assertIn('Country: not on our crisis line list', body)
+        self.assertIn('They were emailed findahelpline.com', body)
+        self.assertNotIn('ZZ', body)
+        mail.outbox.clear()
+        for country, shown in (('', 'not known'), ('JP', 'JP')):
+            send_urgent_prayer_alert('en', country, sent_at)
+            self.assertIn(f'Country: {shown}\n', mail.outbox[-1].body)
+            self.assertIn("They were emailed their country's crisis line.", mail.outbox[-1].body)
 
     @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
     def test_no_admins_no_email(self):
@@ -616,6 +638,14 @@ class SendMeANoteAfterTests(TestCase):
         self.assertIn('God is with you and your mom.', message)
         self.assertIn('1553', message)
 
+    def test_prayed_for_where_the_site_has_no_line(self, task):
+        prayer = Prayer.objects.create(title='Ana', email='ana@example.com', content='Pray.', country='ZZ')
+        prayer.status = 'COMPLETED'
+        prayer.save()
+        message = task.delay.call_args.args[2]
+        self.assertIn('https://findahelpline.com', message)
+        self.assertNotIn('1553', message)
+
     def test_without_the_box_the_email_still_goes_without_the_note(self, task):
         self.pray(wants_follow_up=False)
         task.delay.assert_called_once()
@@ -800,6 +830,7 @@ class WaitingPrayerReminderTests(TestCase):
 
     def test_the_team_is_told_once_when_the_promise_has_passed(self):
         self.prayer(23)
+        self.prayer(26, country='ZZ')
         new = self.prayer(25, lang='ko', country='KR')
         started = self.prayer(30, 29, self.carrier)
         Prayer.objects.filter(pk=started.pk).update(status='ON_PROGRESS', carrier_reminded_at=started.created_at)
@@ -809,7 +840,9 @@ class WaitingPrayerReminderTests(TestCase):
         outbox = self.run_reminders()
         self.assertEqual(self.sent_to(outbox), ['boss@example.com', 'staff@example.com'])
         message = outbox[0]
-        self.assertEqual(message.subject, '2 prayer requests have waited longer than 24 hours')
+        self.assertEqual(message.subject, '3 prayer requests have waited longer than 24 hours')
+        self.assertIn('- Waited 26 hours, English, country not on our crisis line list, not assigned yet',
+                      message.body)
         self.assertIn('- Waited 25 hours, Korean, KR, not assigned yet', message.body)
         self.assertIn('- Waited 30 hours, English, country not known, carrier@example.com started praying',
                       message.body)

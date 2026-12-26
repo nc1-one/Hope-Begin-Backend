@@ -201,6 +201,56 @@
         }
       ]
     },
+    "HK": {
+      "code": "HK",
+      "emergency": "999",
+      "lines": [
+        {
+          "name": "18111 Mental Health Support Hotline",
+          "number": "18111",
+          "tel": "18111",
+          "allDay": true,
+          "kind": "crisis",
+          "free": false,
+          "chat": "https://wa.me/message/2OWMUU4HTTVQC1?src=qr",
+          "source": "https://www.shallwetalk.hk/en/get-help/mental-health-support-hotline-18111/"
+        }
+      ]
+    },
+    "JP": {
+      "code": "JP",
+      "emergency": "119",
+      "lines": [
+        {
+          "name": "Yorisoi Hotline",
+          "number": "0120-279-338",
+          "tel": "0120279338",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/hukushi_kaigo/seikatsuhogo/jisatsu/soudan_tel.html"
+        },
+        {
+          "name": "Yorisoi Hotline, press 2 for English or Tagalog",
+          "number": "0120-279-338",
+          "tel": "0120279338",
+          "allDay": false,
+          "hours": "Every day, 10:00 to 22:00",
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.since2011.net/yorisoi/en/"
+        },
+        {
+          "name": "Yorisoi Hotline (from Fukushima)",
+          "number": "0120-279-226",
+          "tel": "0120279226",
+          "allDay": true,
+          "kind": "crisis",
+          "free": true,
+          "source": "https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/hukushi_kaigo/seikatsuhogo/jisatsu/soudan_tel.html"
+        }
+      ]
+    },
     "FR": {
       "code": "FR",
       "emergency": "112",

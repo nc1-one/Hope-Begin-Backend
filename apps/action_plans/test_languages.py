@@ -65,9 +65,9 @@ class EmailCopyTests(SimpleTestCase):
         # Where they are wins over the page language.
         self.assertIn('1553', crisis_text('ko', 'PH'))
         self.assertIn('109', crisis_text('en', 'KR'))
-        # Somewhere the site has no line: the page language's country.
-        self.assertIn('0800 111 0 111', crisis_text('de', 'ZZ'))
-        self.assertIn('1553', crisis_text('en', 'JP'))
+        # Somewhere the site has no line: Find A Helpline, not Germany's.
+        self.assertIn('findahelpline.com', crisis_text('de', 'ZZ'))
+        self.assertNotIn('0800', crisis_text('de', 'ZZ'))
         for lang in LANGUAGES:
             line = country_help()[LANGUAGE_COUNTRY[lang]]
             self.assertIn(line.emergency, crisis_text(lang))
@@ -119,6 +119,32 @@ class NewLanguageEmailTests(APITestCase):
         self.assertIn('143', mail.outbox[0].body)
         self.assertIn('tel:143', mail.outbox[0].alternatives[0][0])
         self.assertNotIn('3114', mail.outbox[0].body)
+
+    def test_plan_and_check_in_emails_from_a_country_without_lines(self):
+        for lang in LANGUAGES:
+            with self.subTest(lang=lang):
+                mail.outbox.clear()
+                cache.clear()
+                PlanCheckIn.objects.all().delete()
+                email = f'{lang}@example.com'
+                response = self.client.post(
+                    reverse('action-plan-email'), plan_payload(lang=lang, email=email, country='ZZ'), format='json'
+                )
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                self.client.post(
+                    reverse('action-plan-check-in'),
+                    {'email': email, 'lang': lang, 'country': 'ZZ', 'website': '',
+                     'startTime': int((time.time() - 10) * 1000)},
+                    format='json',
+                )
+                PlanCheckIn.objects.update(send_on=manila_today())
+                send_due_check_ins()
+                self.assertEqual(len(mail.outbox), 2)
+                for message in mail.outbox:
+                    html = message.alternatives[0][0]
+                    self.assertIn(crisis_text(lang, 'ZZ'), message.body)
+                    self.assertIn('href="https://findahelpline.com"', html)
+                    self.assertNotIn('tel:', html)
 
     def test_rejects_a_country_that_is_not_a_code(self):
         response = self.client.post(
