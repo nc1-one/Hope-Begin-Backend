@@ -183,6 +183,9 @@ REST_FRAMEWORK = {
         'anon': '1000/hour',
         'user': '5000/hour',
         'public_form': '100/hour',
+        # Receipts for gifts, per address (apps/donations/proofs.py).
+        'gift_proof': '60/hour',
+        'gift_proof_day': '150/day',
         'action_plan_email': '30/hour',
         'analytics_click': '300/hour',
         # Every sign-in request (password or two-step code), per address.

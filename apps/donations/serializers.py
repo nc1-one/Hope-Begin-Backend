@@ -3,6 +3,8 @@ from .models import Donation
 
 class DonationSerializer(serializers.ModelSerializer):
     website = serializers.CharField(required=False, allow_blank=True, write_only=True)
+    # Whether a receipt came with it. The picture has an address of its own.
+    has_proof = serializers.BooleanField(read_only=True, default=False)
 
     class Meta:
         model = Donation
