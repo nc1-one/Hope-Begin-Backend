@@ -10,6 +10,9 @@ class Donation(models.Model):
     
     STATUS_CHOICES = [
         ('PENDING', 'Pending'),
+        # A giver uploaded a receipt. Not counted until the team finds the
+        # gift in GCash and marks it COMPLETED.
+        ('TO_CHECK', 'To check'),
         ('COMPLETED', 'Completed'),
         ('FAILED', 'Failed'),
         ('CANCELLED', 'Cancelled'),
@@ -37,3 +40,21 @@ class Donation(models.Model):
 
     def __str__(self):
         return f"{self.name} - ₱{self.amount} ({self.status})"
+
+
+class GiftProof(models.Model):
+    """
+    The receipt a giver uploaded. It shows names and numbers, so it is kept
+    in the database, not with the public uploads: only a super admin can read
+    it, and a deploy can't lose it. apps/donations/proofs.py makes the picture
+    small first, and common/retention.py deletes it after a year. The gift
+    itself stays.
+    """
+    donation = models.OneToOneField(Donation, on_delete=models.CASCADE, related_name='proof')
+    picture = models.BinaryField()
+    # Of the file as it was sent, so the same receipt twice is one gift.
+    fingerprint = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"Receipt for {self.donation_id}"

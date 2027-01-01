@@ -6,7 +6,9 @@ settings.DATA_RETENTION_MONTHS (12):
   was prayed for (status COMPLETED); one never prayed for, that many months
   after it came in;
 - a Daily Hope subscriber that many months after they unsubscribed (the stop
-  link). Someone who received all 21 days is not an unsubscribe and is kept.
+  link). Someone who received all 21 days is not an unsubscribe and is kept;
+- the receipt picture a giver uploaded, that many months after it came in.
+  The gift stays in the donations.
 
 Celery beat runs it once a day (CELERY_BEAT_SCHEDULE); CELERY_IMPORTS loads
 this module in the worker. It logs only how many it deleted.
@@ -28,6 +30,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.daily_hope.models import HopeJourney
+from apps.donations.models import GiftProof
 from apps.prayers.models import Prayer, PrayerResponse
 
 logger = logging.getLogger(__name__)
@@ -76,14 +79,16 @@ def delete_old_data():
 
     _, prayers = old_prayers(cutoff).delete()
     _, subscribers = old_subscribers(cutoff).delete()
+    receipts, _ = GiftProof.objects.filter(created_at__lt=cutoff).delete()
     counts = {
         'prayers': prayers.get(Prayer._meta.label, 0),
         'notes': prayers.get(PrayerResponse._meta.label, 0),
         'subscribers': subscribers.get(HopeJourney._meta.label, 0),
+        'receipts': receipts,
     }
     logger.info(
         "Deleted data older than %s months: %s prayer requests, %s carrier notes, "
-        "%s Daily Hope subscribers",
-        months, counts['prayers'], counts['notes'], counts['subscribers'],
+        "%s Daily Hope subscribers, %s gift receipts",
+        months, counts['prayers'], counts['notes'], counts['subscribers'], counts['receipts'],
     )
     return counts

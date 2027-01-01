@@ -1,11 +1,15 @@
+import base64
+from datetime import timedelta
+
+from django.shortcuts import get_object_or_404
 from rest_framework import viewsets, permissions, status, filters
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
-from django.db.models import Sum, Avg, Count, Q
+from django.db.models import Sum, Avg, Count, Exists, OuterRef, Q
 from django.db.models.functions import Lower
 from django_filters.rest_framework import DjangoFilterBackend
-from .models import Donation
+from .models import Donation, GiftProof
 from .serializers import DonationSerializer
 from apps.users.permissions import IsSuperAdmin
 
@@ -19,14 +23,17 @@ RECEIVED = ('COMPLETED', 'MANUAL_BANK')
 
 
 class DonationViewSet(viewsets.ModelViewSet):
-    queryset = Donation.objects.all()
+    queryset = Donation.objects.annotate(
+        has_proof=Exists(GiftProof.objects.filter(donation=OuterRef('pk')))
+    )
     serializer_class = DonationSerializer
     pagination_class = DonationPagination
     filter_backends = (DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter)
     filterset_fields = ('donation_type', 'status')
     search_fields = ('name',)
     ordering_fields = ('date', 'amount', 'name')
-    ordering = ('-date',)
+    # A day holds many gifts, so paging needs more than the date.
+    ordering = ('-date', '-created_at', 'id')
 
     def get_permissions(self):
         # The financials are for super admins only.
@@ -63,4 +70,24 @@ class DonationViewSet(viewsets.ModelViewSet):
             'avgDonation': round(float(avg_donation), 2),
             'giftCount': received.count(),
             'pendingCount': Donation.objects.filter(status='PENDING').count(),
+            'toCheckCount': Donation.objects.filter(status='TO_CHECK').count(),
         })
+
+    @action(detail=True, methods=['get'])
+    def proof(self, request, pk=None):
+        """The receipt itself, inside the answer, so it never has a public link."""
+        donation = self.get_object()
+        proof = get_object_or_404(GiftProof, donation=donation)
+        # Another screenshot of one gift looks like a second gift, so the
+        # admin sees what was already counted around that day.
+        counted = Donation.objects.filter(
+            status__in=RECEIVED, amount=donation.amount,
+            date__range=(donation.date - timedelta(days=7), donation.date + timedelta(days=7)),
+        ).exclude(pk=donation.pk).values('id', 'name', 'date')[:5]
+        picture = base64.b64encode(bytes(proof.picture)).decode()
+        response = Response({
+            'picture': f'data:image/jpeg;base64,{picture}',
+            'counted': list(counted),
+        })
+        response['Cache-Control'] = 'no-store'
+        return response
